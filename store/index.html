@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; script-src 'self'; style-src 'self'; img-src https://*.githubusercontent.com https://github.com https://cdn.jsdelivr.net data:">
+  <title>spictfy store</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>spictfy store</h1>
+    <nav>
+      <button data-tab="themes" class="on">Themes</button>
+      <button data-tab="snippets">Snippets</button>
+      <button data-tab="custom">Custom CSS</button>
+      <button data-tab="extensions">Extensions</button>
+    </nav>
+    <input id="q" type="search" placeholder="Search…" autocomplete="off">
+    <button id="close" class="btn" title="Close (Esc)" aria-label="Close store">✕</button>
+  </header>
+  <section id="active"></section>
+  <p id="msg" role="status"></p>
+  <p id="ext-warn" class="warn" hidden>
+    Extensions (Spicy Lyrics, Beautiful Lyrics, …) are other people's code running inside your Spotify session, with access to your account.
+    Only install ones from authors you trust. Turning one on or off reloads Spotify, which stops playback. While one is on, Spotify's
+    security policy (CSP) is switched off for the page.
+  </p>
+  <section id="custom-form" hidden>
+    <input id="c-title" placeholder="Snippet name" maxlength="80" autocomplete="off">
+    <textarea id="c-code" rows="9" spellcheck="false" placeholder="/* your CSS, e.g. */&#10;.main-topBar-container { background: #000 !important; }"></textarea>
+    <div class="actions">
+      <button id="c-save" class="btn primary">Add snippet</button>
+      <button id="c-cancel" class="btn" hidden>Cancel edit</button>
+      <span class="hint">Ctrl+Enter saves. Snippets apply instantly.</span>
+    </div>
+  </section>
+  <main id="grid"></main>
+  <div class="more"><button id="more" class="btn" hidden>Load more</button></div>
+  <footer>
+    Catalog: Spicetify Marketplace. Themes apply their CSS only (no theme.js); Spicetify extensions and apps need its JS API and aren't supported.
+    Modding Spotify may break its terms of service.
+  </footer>
+  <script src="ui.js"></script>
+</body>
+</html>

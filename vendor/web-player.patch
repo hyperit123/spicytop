@@ -1,0 +1,25 @@
+﻿diff --git a/module-inventory.orig.js b/src/jsHelper/spicetifyWrapper/webpack/module-inventory.js
+index f4bace0..4c3d459 100644
+--- a/module-inventory.orig.js
++++ b/src/jsHelper/spicetifyWrapper/webpack/module-inventory.js
+@@ -1,7 +1,19 @@
++// spictfy: the web player exports cross-origin Window objects (iframes) from some modules; reading any
++// property of one throws a SecurityError and used to abort the whole scan. Skip unreadable values.
++function isReadable(value) {
++  if (typeof value !== "object" || value === null) return true;
++  try {
++    void value.$$typeof;
++    return true;
++  } catch {
++    return false;
++  }
++}
++
+ export function getObjectValues(value) {
+   if (typeof value !== "object" || !value) return [];
+   try {
+-    return Object.values(value);
++    return Object.values(value).filter(isReadable);
+   } catch {
+     return [];
+   }

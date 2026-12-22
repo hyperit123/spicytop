@@ -1,0 +1,4 @@
+/* Test theme: green scrollbar + tinted background. Edit, then Ctrl+R. */
+::-webkit-scrollbar-thumb { background: #1db954 !important; }
+:root { --background-base: #0b1a12 !important; }
+.encore-dark-theme { --background-base: #0b1a12 !important; }

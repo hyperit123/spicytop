@@ -1,0 +1,236 @@
+// Store UI. Everything from the catalog is remote data: only ever set via textContent / attributes, never innerHTML.
+const api = window.spictfy
+const $ = s => document.querySelector(s)
+
+const el = (tag, props = {}, ...kids) => {
+  const n = document.createElement(tag)
+  for (const [k, v] of Object.entries(props)) {
+    if (v == null || v === false) continue
+    if (k === 'class') n.className = v
+    else if (k.startsWith('on')) n.addEventListener(k.slice(2), v)
+    else n.setAttribute(k, v)
+  }
+  n.append(...kids.flat().filter(k => k != null && k !== false))
+  return n
+}
+
+let tab = 'themes'
+let st = { theme: null, snippets: [], custom: [], extensions: [] }
+const data = { themes: [], snippets: [], extensions: [] }
+const loaded = { themes: false, snippets: false, extensions: false }
+const next = { themes: 1, extensions: 1 } // next catalog page per tab, null when exhausted
+let busy = null // id of the item being installed/removed
+let editing = null // id of the custom snippet in the form, null when adding a new one
+let armed = null // custom snippet whose Delete was clicked once
+
+const msg = (text, info = false) => {
+  const m = $('#msg')
+  m.textContent = text || ''
+  m.className = info ? 'info' : ''
+}
+
+async function call(p) {
+  const r = await p
+  if (!r.ok) throw new Error(r.error)
+  return r.data
+}
+
+// Run a state-changing call; returns whether it worked
+async function act(id, fn) {
+  busy = id
+  msg('')
+  render()
+  let ok = true
+  try {
+    st = await call(fn())
+  } catch (e) {
+    msg(e.message)
+    ok = false
+  }
+  busy = null
+  render()
+  return ok
+}
+
+async function loadMore() {
+  msg('')
+  $('#more').disabled = true
+  try {
+    if (tab === 'themes' || tab === 'extensions') {
+      const r = await call(tab === 'themes' ? api.themes(next.themes) : api.extensions(next.extensions))
+      data[tab].push(...r.items.filter(i => !data[tab].some(t => t.id === i.id)))
+      next[tab] = r.next
+      loaded[tab] = true
+    } else {
+      data.snippets = await call(api.snippets())
+      loaded.snippets = true
+    }
+  } catch (e) {
+    msg(e.message)
+  }
+  $('#more').disabled = false
+  render()
+}
+
+function themeCard(t) {
+  const active = st.theme && st.theme.id === t.id
+  return el('article', { class: 'card' + (active ? ' active' : '') },
+    t.preview ? el('img', { src: t.preview, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }) : el('div', { class: 'noimg' }, 'No preview'),
+    el('div', { class: 'body' },
+      el('h3', {}, t.name),
+      el('p', { class: 'meta' }, `${t.authors.join(', ')} · ★ ${t.stars}`),
+      el('p', { class: 'desc' }, t.description),
+      el('div', { class: 'actions' },
+        active
+          ? el('button', { class: 'btn danger', onclick: () => act(t.id, () => api.removeTheme()) }, 'Remove')
+          : el('button', { class: 'btn primary', disabled: busy ? '' : null, onclick: () => act(t.id, () => api.installTheme(t.id)) }, busy === t.id ? 'Installing…' : 'Install'),
+        el('button', { class: 'btn', onclick: () => api.openRepo(t.id) }, 'GitHub'))))
+}
+
+function snippetCard(s) {
+  const on = st.snippets.includes(s.id)
+  return el('article', { class: 'card' + (on ? ' active' : '') },
+    s.preview ? el('img', { src: s.preview, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }) : null,
+    el('div', { class: 'body' },
+      el('h3', {}, s.title),
+      el('p', { class: 'desc' }, s.description),
+      el('details', {}, el('summary', {}, 'CSS'), el('pre', {}, s.code)),
+      el('div', { class: 'actions' },
+        el('button', { class: 'btn ' + (on ? 'danger' : 'primary'), disabled: busy ? '' : null, onclick: () => act(s.id, () => api.setSnippet(s.id, !on)) },
+          busy === s.id ? 'Working…' : on ? 'Remove' : 'Add'))))
+}
+
+function extensionCard(x) {
+  const have = st.extensions.find(e => e.id === x.id)
+  const armedHere = armed === x.id
+  return el('article', { class: 'card' + (have && have.enabled ? ' active' : '') },
+    x.preview ? el('img', { src: x.preview, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }) : el('div', { class: 'noimg' }, 'No preview'),
+    el('div', { class: 'body' },
+      el('h3', {}, x.name),
+      el('p', { class: 'meta' }, `${x.authors.join(', ')} · ★ ${x.stars}${have ? (have.enabled ? ' · On' : ' · Off') : ''}`),
+      el('p', { class: 'desc' }, x.description),
+      el('div', { class: 'actions' },
+        have
+          ? [el('button', { class: 'btn' + (have.enabled ? '' : ' primary'), disabled: busy ? '' : null, onclick: () => act(x.id, () => api.setExtension(x.id, !have.enabled)) }, busy === x.id ? 'Working…' : have.enabled ? 'Turn off' : 'Turn on'),
+             el('button', { class: 'btn danger', disabled: busy ? '' : null, onclick: () => act(x.id, () => api.removeExtension(x.id)) }, 'Remove')]
+          : el('button', {
+              class: 'btn primary',
+              disabled: busy ? '' : null,
+              onclick: async () => {
+                if (!armedHere) { armed = x.id; render(); return } // second click = "I trust this author"
+                armed = null
+                await act(x.id, () => api.installExtension(x.id))
+              }
+            }, busy === x.id ? 'Installing…' : armedHere ? 'Trust & install' : 'Install'),
+        el('button', { class: 'btn', onclick: () => api.openRepo(x.id) }, 'GitHub'))))
+}
+
+function customCard(c) {
+  const isArmed = armed === c.id
+  return el('article', { class: 'card' + (c.enabled ? ' active' : '') },
+    el('div', { class: 'body' },
+      el('h3', {}, c.title),
+      el('p', { class: 'meta' }, c.enabled ? 'On' : 'Off'),
+      el('details', {}, el('summary', {}, 'CSS'), el('pre', {}, c.code || '(empty)')),
+      el('div', { class: 'actions' },
+        el('button', { class: 'btn ' + (c.enabled ? '' : 'primary'), disabled: busy ? '' : null, onclick: () => act(c.id, () => api.setCustom(c.id, !c.enabled)) }, c.enabled ? 'Turn off' : 'Turn on'),
+        el('button', { class: 'btn', onclick: () => startEdit(c) }, 'Edit'),
+        el('button', {
+          class: 'btn danger',
+          onclick: async () => {
+            if (!isArmed) { armed = c.id; render(); return }
+            armed = null
+            if (editing === c.id) resetForm()
+            await act(c.id, () => api.deleteCustom(c.id))
+          }
+        }, isArmed ? 'Sure?' : 'Delete'))))
+}
+
+function startEdit(c) {
+  editing = c.id
+  $('#c-title').value = c.title
+  $('#c-code').value = c.code
+  $('#c-save').textContent = 'Save changes'
+  $('#c-cancel').hidden = false
+  $('#c-code').focus()
+}
+
+function resetForm() {
+  editing = null
+  $('#c-title').value = ''
+  $('#c-code').value = ''
+  $('#c-save').textContent = 'Add snippet'
+  $('#c-cancel').hidden = true
+}
+
+async function saveCustom() {
+  const code = $('#c-code').value
+  if (!code.trim()) { msg('Write some CSS first.'); return }
+  if (await act('save', () => api.saveCustom({ id: editing, title: $('#c-title').value, code }))) resetForm()
+}
+
+function renderActive() {
+  const box = $('#active')
+  box.replaceChildren()
+  const t = st.theme
+  const on = st.snippets.length + st.custom.filter(c => c.enabled).length
+  const snips = on ? el('span', { class: 'none' }, `${on} snippet(s) on.`) : null
+  if (!t) {
+    box.append(...[el('span', { class: 'none' }, 'No store theme active.'), snips].filter(Boolean))
+    return
+  }
+  box.append(el('span', {}, 'Active: ', el('b', {}, t.name)))
+  if (t.schemes.length > 1) {
+    box.append(el('select', { onchange: e => act(null, () => api.setScheme(e.target.value)) },
+      ...t.schemes.map(n => el('option', { value: n, selected: n === t.scheme ? '' : null }, n))))
+  }
+  box.append(el('button', { class: 'btn danger', onclick: () => act(null, () => api.removeTheme()) }, 'Remove theme'))
+  if (snips) box.append(snips)
+}
+
+function render() {
+  for (const b of document.querySelectorAll('nav button')) b.classList.toggle('on', b.dataset.tab === tab)
+  renderActive()
+  $('#custom-form').hidden = tab !== 'custom'
+  $('#ext-warn').hidden = tab !== 'extensions'
+  const q = $('#q').value.trim().toLowerCase()
+  const pool = tab === 'custom' ? st.custom : data[tab]
+  const items = pool.filter(i => !q || [i.name || i.title, i.description, i.code, ...(i.authors || [])].join(' ').toLowerCase().includes(q))
+  const card = { themes: themeCard, snippets: snippetCard, custom: customCard, extensions: extensionCard }[tab]
+  const cards = items.map(card)
+  if (tab === 'custom' && !cards.length) cards.push(el('p', { class: 'empty' }, st.custom.length ? 'No match.' : 'No custom snippets yet. Write one above.'))
+  $('#grid').replaceChildren(...cards)
+  const more = $('#more')
+  more.hidden = tab === 'custom' || (tab === 'snippets' ? loaded.snippets : next[tab] == null)
+  more.textContent = loaded[tab] ? 'Load more' : `Load ${tab}`
+}
+
+for (const b of document.querySelectorAll('nav button')) {
+  b.addEventListener('click', () => {
+    tab = b.dataset.tab
+    armed = null
+    msg('')
+    render()
+    if (tab !== 'custom' && !loaded[tab]) loadMore()
+  })
+}
+$('#q').addEventListener('input', render)
+$('#more').addEventListener('click', loadMore)
+$('#close').addEventListener('click', () => api.close())
+$('#c-save').addEventListener('click', saveCustom)
+$('#c-cancel').addEventListener('click', resetForm)
+$('#c-code').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); saveCustom() } })
+
+// Esc: first press leaves a text field, next one closes the store
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return
+  const t = e.target
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) t.blur()
+  else api.close()
+})
+
+;(async () => {
+  try { st = await call(api.state()) } catch (e) { msg(e.message) }
+  render()
+  loadMore()
+})()

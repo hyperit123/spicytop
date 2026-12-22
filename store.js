@@ -1,0 +1,410 @@
+// Theme/snippet store backend. Catalog is the Spicetify Marketplace's:
+//  - themes: GitHub repos with topic `spicetify-themes` + their manifest.json
+//  - snippets: resources/snippets.json in spicetify/marketplace
+// Runs in the main process. Everything fetched is treated as untrusted data.
+const { app, net } = require('electron')
+const fs = require('fs')
+const path = require('path')
+
+const UA = 'spictfy'
+const RAW = 'https://raw.githubusercontent.com'
+const MARKETPLACE = 'spicetify/marketplace'
+const SNIPPETS_URL = `${RAW}/${MARKETPLACE}/main/resources/snippets.json`
+const BLACKLIST_URL = `${RAW}/${MARKETPLACE}/main/resources/blacklist.json`
+const PER_PAGE = 30
+const MAX_BYTES = 2 * 1024 * 1024
+const FETCH_HOSTS = new Set(['raw.githubusercontent.com', 'cdn.jsdelivr.net'])
+const NAME_RE = /^[\w.-]+$/
+
+const storeDir = () => path.join(app.getPath('userData'), 'store')
+const file = n => path.join(storeDir(), n)
+
+// ---------- state (userData/store/state.json) ----------
+function readState() {
+  try {
+    const s = JSON.parse(fs.readFileSync(file('state.json'), 'utf8'))
+    return { theme: s.theme || null, snippets: s.snippets || {}, custom: s.custom || {}, extensions: s.extensions || {} }
+  } catch {
+    return { theme: null, snippets: {}, custom: {}, extensions: {} }
+  }
+}
+function writeState(s) {
+  fs.mkdirSync(storeDir(), { recursive: true })
+  fs.writeFileSync(file('state.json'), JSON.stringify(s, null, 2))
+}
+function state() {
+  const s = readState()
+  return {
+    theme: s.theme,
+    snippets: Object.keys(s.snippets),
+    custom: Object.entries(s.custom).map(([id, c]) => ({ id, title: c.title, code: c.code, enabled: !!c.enabled })),
+    extensions: Object.values(s.extensions).map(e => ({ id: e.id, name: e.name, enabled: !!e.enabled }))
+  }
+}
+
+// ---------- network ----------
+async function text(url, { github = false, max = MAX_BYTES } = {}) {
+  const u = new URL(url)
+  const ok = u.protocol === 'https:' && (FETCH_HOSTS.has(u.host) || (github && u.host === 'api.github.com'))
+  if (!ok) throw new Error(`Blocked host: ${u.host}`)
+  const res = await net.fetch(url, {
+    headers: { 'User-Agent': UA, Accept: github ? 'application/vnd.github+json' : '*/*' },
+    signal: AbortSignal.timeout(15000)
+  })
+  if (!res.ok) {
+    const limited = (res.status === 403 || res.status === 429) && res.headers.get('x-ratelimit-remaining') === '0'
+    throw new Error(limited ? 'GitHub rate limit hit (10 searches/min). Wait a minute and retry.' : `HTTP ${res.status} for ${u.pathname}`)
+  }
+  const t = await res.text()
+  if (t.length > max) throw new Error('File too large')
+  return t
+}
+
+async function mapLimit(items, n, fn) {
+  const out = new Array(items.length)
+  let i = 0
+  const worker = async () => {
+    while (i < items.length) {
+      const k = i++
+      out[k] = await fn(items[k]).catch(() => null)
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, worker))
+  return out
+}
+
+// Preview images: only hosts the store window's CSP allows
+function safeImg(url) {
+  try {
+    const u = new URL(url)
+    const h = u.hostname
+    const ok = u.protocol === 'https:' && (h === 'github.com' || h === 'cdn.jsdelivr.net' || h.endsWith('.githubusercontent.com'))
+    return ok ? u.href : ''
+  } catch {
+    return ''
+  }
+}
+
+// ---------- blacklist (same patterns the Marketplace uses) ----------
+let blacklist = null
+async function getBlacklist() {
+  if (blacklist) return blacklist
+  try {
+    const j = JSON.parse(await text(BLACKLIST_URL))
+    blacklist = (j.repos || []).filter(r => typeof r === 'string' && !r.startsWith('//'))
+  } catch {
+    blacklist = []
+  }
+  return blacklist
+}
+function isBlacklisted(url, list) {
+  const u = url.toLowerCase()
+  return list.some(p => {
+    p = p.toLowerCase()
+    if (!p.includes('*')) return u === p
+    return new RegExp('^' + p.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]+') + '$').test(u)
+  })
+}
+
+// ---------- themes ----------
+const themeIndex = new Map() // id -> item incl. download urls (never sent to the renderer)
+
+// A catalog repo's manifest.json entries, each with a function turning its relative paths into raw URLs.
+// `want(m)` says which entries count (themes need `usercss`, extensions need `main`).
+async function repoEntries(repo, want) {
+  const [user, name] = String(repo.full_name).split('/')
+  const branch = String(repo.default_branch || '')
+  if (!NAME_RE.test(user) || !NAME_RE.test(name) || !/^[\w./-]+$/.test(branch) || branch.includes('..')) return []
+  let manifests
+  try {
+    manifests = JSON.parse(await text(`${RAW}/${user}/${name}/${branch}/manifest.json`))
+  } catch {
+    return []
+  }
+  if (!Array.isArray(manifests)) manifests = [manifests]
+  const out = []
+  for (const m of manifests) {
+    if (!m || typeof m.name !== 'string' || !m.name.trim() || typeof m.description !== 'string' || !m.description.trim() || !want(m)) continue
+    const b = typeof m.branch === 'string' && /^[\w./-]+$/.test(m.branch) && !m.branch.includes('..') ? m.branch : branch
+    const abs = rel => (/^https:\/\//i.test(rel) ? rel : `${RAW}/${user}/${name}/${b}/${String(rel).replace(/^\.?\//, '')}`)
+    const authors = Array.isArray(m.authors) ? m.authors.map(a => a && a.name).filter(a => typeof a === 'string' && a) : []
+    const base = {
+      name: m.name.trim(),
+      description: m.description.trim(),
+      authors: authors.length ? authors : [user],
+      user,
+      repo: name,
+      stars: repo.stargazers_count | 0,
+      preview: typeof m.preview === 'string' && m.preview ? safeImg(abs(m.preview)) : ''
+    }
+    out.push({ m, abs, base })
+  }
+  return out
+}
+
+async function searchRepos(topic, page) {
+  page = Math.max(1, page | 0)
+  const bl = await getBlacklist()
+  const q = encodeURIComponent(`topic:${topic}`)
+  const res = JSON.parse(await text(`https://api.github.com/search/repositories?q=${q}&per_page=${PER_PAGE}&sort=stars&order=desc&page=${page}`, { github: true }))
+  return {
+    repos: (res.items || []).filter(r => !r.archived && !isBlacklisted(r.html_url, bl)),
+    next: page * PER_PAGE < res.total_count ? page + 1 : null
+  }
+}
+
+async function repoThemes(repo) {
+  const items = []
+  for (const { m, abs, base } of await repoEntries(repo, m => typeof m.usercss === 'string' && m.usercss.trim())) {
+    const item = { ...base, id: `${base.user}/${base.repo}/${m.usercss}` }
+    themeIndex.set(item.id, { ...item, cssUrl: abs(m.usercss), schemesUrl: typeof m.schemes === 'string' && m.schemes ? abs(m.schemes) : null })
+    items.push(item)
+  }
+  return items
+}
+
+async function fetchThemes(page = 1) {
+  const { repos, next } = await searchRepos('spicetify-themes', page)
+  const lists = await mapLimit(repos, 6, repoThemes)
+  return { items: lists.flat().filter(Boolean), next }
+}
+
+// color.ini -> { scheme: { key: 'hex' } }
+function parseIni(data) {
+  const out = {}
+  let section = null
+  for (const line of data.split(/[\r\n]+/)) {
+    if (/^\s*;/.test(line)) continue
+    const sec = line.match(/^\s*\[\s*([^\]]*?)\s*\]\s*$/)
+    if (sec) { section = sec[1]; out[section] = {}; continue }
+    const kv = line.match(/^\s*([^=]+?)\s*=\s*(.*?)\s*$/)
+    if (kv && section && !line.includes('xrdb')) out[section][kv[1]] = kv[2].split(';')[0].trim()
+  }
+  return out
+}
+
+// Spicetify themes read colours from --spice-* vars generated from color.ini
+function schemeVars(scheme) {
+  let css = ':root{'
+  for (const [k, v] of Object.entries(scheme || {})) {
+    const hex = v.replace(/^#/, '')
+    if (!/^[\w-]+$/.test(k) || !/^([0-9a-f]{3}|[0-9a-f]{6})$/i.test(hex)) continue
+    const full = hex.length === 3 ? hex.replace(/./g, '$&$&') : hex
+    const rgb = [0, 2, 4].map(i => parseInt(full.slice(i, i + 2), 16)).join(',')
+    css += `--spice-${k}:#${hex};--spice-rgb-${k}:${rgb};`
+  }
+  return css + '}\n'
+}
+
+function toCdn(u) {
+  const m = u.match(/^https:\/\/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\/([^/]+)\/(.+)$/)
+  return m ? `https://cdn.jsdelivr.net/gh/${m[1]}/${m[2]}@${m[3]}/${m[4]}` : u
+}
+// Make relative url()/@import paths absolute (served from jsDelivr so types are right)
+function absolutizeUrls(css, base) {
+  const fix = p => {
+    p = p.trim()
+    if (!p || /^(data:|https?:|#|\/\/)/i.test(p)) return null
+    try { return toCdn(new URL(p, base).href) } catch { return null }
+  }
+  return css
+    .replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/gi, (m, q, p) => { const r = fix(p); return r ? `url("${r}")` : m })
+    .replace(/@import\s+(['"])([^'"]+)\1/gi, (m, q, p) => { const r = fix(p); return r ? `@import "${r}"` : m })
+}
+
+async function installTheme(id, scheme) {
+  const item = themeIndex.get(String(id))
+  if (!item) throw new Error('Theme not in the current list. Reload the store and try again.')
+  const css = absolutizeUrls(await text(item.cssUrl), item.cssUrl)
+  let schemes = {}
+  if (item.schemesUrl) {
+    try { schemes = parseIni(await text(item.schemesUrl)) } catch { /* theme without usable schemes */ }
+  }
+  const names = Object.keys(schemes)
+  const chosen = scheme && schemes[scheme] ? scheme : names[0] || null
+  fs.mkdirSync(storeDir(), { recursive: true })
+  fs.writeFileSync(file('theme.css'), css)
+  fs.writeFileSync(file('schemes.json'), JSON.stringify(schemes))
+  const s = readState()
+  s.theme = { id: item.id, name: item.name, user: item.user, repo: item.repo, scheme: chosen, schemes: names }
+  writeState(s)
+  return state()
+}
+
+function removeTheme() {
+  const s = readState()
+  s.theme = null
+  writeState(s)
+  for (const f of ['theme.css', 'schemes.json']) fs.rmSync(file(f), { force: true })
+  return state()
+}
+
+function setScheme(name) {
+  const s = readState()
+  if (!s.theme || !s.theme.schemes.includes(name)) throw new Error('Unknown scheme')
+  s.theme.scheme = name
+  writeState(s)
+  return state()
+}
+
+function repoUrl(id) {
+  const item = themeIndex.get(String(id)) || extIndex.get(String(id))
+  if (!item) throw new Error('Unknown item')
+  return `https://github.com/${item.user}/${item.repo}`
+}
+
+// ---------- snippets ----------
+let snippetCache = null // { at, byId }
+async function fetchSnippets() {
+  if (!snippetCache || Date.now() - snippetCache.at > 10 * 60 * 1000) {
+    const list = JSON.parse(await text(SNIPPETS_URL))
+    const byId = new Map()
+    for (const s of Array.isArray(list) ? list : []) {
+      if (!s || typeof s.title !== 'string' || typeof s.code !== 'string') continue
+      const id = s.title.trim().replace(/\s+/g, '-')
+      const prev = typeof s.preview === 'string' && s.preview ? (/^https:\/\//i.test(s.preview) ? s.preview : `${RAW}/${MARKETPLACE}/main/${s.preview.replace(/^\.?\//, '')}`) : ''
+      byId.set(id, { id, title: s.title.trim(), description: typeof s.description === 'string' ? s.description : '', code: s.code, preview: safeImg(prev) })
+    }
+    snippetCache = { at: Date.now(), byId }
+  }
+  return [...snippetCache.byId.values()]
+}
+
+async function setSnippet(id, on) {
+  id = String(id)
+  const s = readState()
+  if (on) {
+    await fetchSnippets()
+    const sn = snippetCache.byId.get(id)
+    if (!sn) throw new Error('Snippet not found')
+    s.snippets[id] = { title: sn.title, code: sn.code }
+  } else {
+    delete s.snippets[id]
+  }
+  writeState(s)
+  return state()
+}
+
+// ---------- extensions (Spicetify JS) ----------
+// Code is downloaded once at install and then runs inside the Spotify page with the Spicetify API.
+// That is full access to the Spotify session: only the user's explicit install ever puts anything here.
+const extIndex = new Map() // id -> item incl. download url (never sent to the renderer)
+const MAX_EXT = 8 * 1024 * 1024
+const extFile = id => `ext-${id.replace(/[^\w.-]+/g, '_')}.js`
+
+async function repoExtensions(repo) {
+  const items = []
+  for (const { m, abs, base } of await repoEntries(repo, m => typeof m.main === 'string' && m.main.trim() && typeof m.usercss !== 'string')) {
+    const item = { ...base, id: `${base.user}/${base.repo}/${m.main}` }
+    extIndex.set(item.id, { ...item, mainUrl: abs(m.main) })
+    items.push(item)
+  }
+  return items
+}
+
+async function fetchExtensions(page = 1) {
+  const { repos, next } = await searchRepos('spicetify-extensions', page)
+  const lists = await mapLimit(repos, 6, repoExtensions)
+  return { items: lists.flat().filter(Boolean), next }
+}
+
+async function installExtension(id) {
+  const item = extIndex.get(String(id))
+  if (!item) throw new Error('Extension not in the current list. Reload the store and try again.')
+  const code = await text(item.mainUrl, { max: MAX_EXT })
+  fs.mkdirSync(storeDir(), { recursive: true })
+  fs.writeFileSync(file(extFile(item.id)), code)
+  const s = readState()
+  s.extensions[item.id] = { id: item.id, name: item.name, user: item.user, repo: item.repo, enabled: true }
+  writeState(s)
+  return state()
+}
+
+function removeExtension(id) {
+  const s = readState()
+  if (Object.hasOwn(s.extensions, id)) {
+    delete s.extensions[id]
+    fs.rmSync(file(extFile(id)), { force: true })
+    writeState(s)
+  }
+  return state()
+}
+
+function setExtension(id, on) {
+  const s = readState()
+  if (!Object.hasOwn(s.extensions, id)) throw new Error('Extension not found')
+  s.extensions[id].enabled = !!on
+  writeState(s)
+  return state()
+}
+
+const hasEnabledExtensions = () => Object.values(readState().extensions).some(e => e.enabled)
+
+// Enabled extensions with their cached code, for the Spotify page
+function activeExtensions() {
+  const out = []
+  for (const e of Object.values(readState().extensions)) {
+    if (!e.enabled) continue
+    try { out.push({ id: e.id, name: e.name, code: fs.readFileSync(file(extFile(e.id)), 'utf8') }) } catch { /* file gone: skip */ }
+  }
+  return out
+}
+
+// ---------- your own snippets ----------
+const MAX_CUSTOM = 200 * 1024
+
+// Create (no id) or update (id) a snippet. New ones start switched on.
+function saveCustom({ id, title, code } = {}) {
+  title = String(title == null ? '' : title).trim().slice(0, 80) || 'Untitled'
+  code = String(code == null ? '' : code)
+  if (code.length > MAX_CUSTOM) throw new Error('Snippet too large (200 KB max)')
+  const s = readState()
+  if (id) {
+    if (!Object.hasOwn(s.custom, id)) throw new Error('Snippet not found')
+    s.custom[id] = { ...s.custom[id], title, code }
+  } else {
+    id = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)
+    s.custom[id] = { title, code, enabled: true }
+  }
+  writeState(s)
+  return state()
+}
+
+function setCustomEnabled(id, on) {
+  const s = readState()
+  if (!Object.hasOwn(s.custom, id)) throw new Error('Snippet not found')
+  s.custom[id].enabled = !!on
+  writeState(s)
+  return state()
+}
+
+function deleteCustom(id) {
+  const s = readState()
+  if (Object.hasOwn(s.custom, id)) delete s.custom[id]
+  writeState(s)
+  return state()
+}
+
+// ---------- what main.js injects ----------
+function activeCss() {
+  const out = []
+  const s = readState()
+  if (s.theme) {
+    try {
+      const css = fs.readFileSync(file('theme.css'), 'utf8')
+      const schemes = JSON.parse(fs.readFileSync(file('schemes.json'), 'utf8'))
+      out.push(schemeVars(schemes[s.theme.scheme]) + css)
+    } catch (e) {
+      console.error('store theme unreadable:', e.message)
+    }
+  }
+  for (const sn of Object.values(s.snippets)) out.push(`/* ${String(sn.title).replace(/\*\//g, '')} */\n${sn.code}`)
+  for (const c of Object.values(s.custom)) if (c.enabled) out.push(`/* custom: ${String(c.title).replace(/\*\//g, '')} */\n${c.code}`)
+  return out
+}
+
+module.exports = {
+  state, fetchThemes, fetchSnippets, installTheme, removeTheme, setScheme, setSnippet, repoUrl, activeCss,
+  saveCustom, setCustomEnabled, deleteCustom,
+  fetchExtensions, installExtension, removeExtension, setExtension, activeExtensions, hasEnabledExtensions
+}
