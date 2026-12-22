@@ -10,6 +10,8 @@
 ## Open bugs
 
 ### Audio cuts out after ~12 s / songs skip (reported, NOT verified fixed)
+- Reported: it skips 5 times. (Several skips in a row fits the web player moving on after each track fails to play,
+  i.e. an audio/DRM fetch failure, more than random skipping.)
 - Suspected cause: the CORS rewrite in `ext-host.js` also hit Spotify's audio CDN responses (`*.akamaized.net` isn't on the
   Spotify-host list) and replaced their `Access-Control-Expose-Headers` with `*`, which can hide `Content-Range` from the player.
 - Changed: the rewrite now only touches responses whose `Access-Control-Allow-Origin` would block the page; responses that
