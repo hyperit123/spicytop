@@ -1,4 +1,4 @@
-﻿// Runs in the Spotify page right after Spicetify's wrapper (vendor/spicetifyWrapper.js).
+// Runs in the Spotify page right after Spicetify's wrapper (vendor/spicetifyWrapper.js).
 // On desktop, the Spicetify CLI patches Spotify's minified code to hand the wrapper its `_platform` and player.
 // The web player isn't patched, so find the same objects at runtime instead (React context value).
 ;(() => {
@@ -6,7 +6,7 @@
   window.__spictfyBoot = true
   const sleep = ms => new Promise(r => setTimeout(r, ms))
   const S = window.Spicetify
-  S.Config = { version: '0.0.0-spictfy', check_spicetify_update: false, extensions: [], custom_apps: [] }
+  S.Config = { version: '0.0.0-spicytop', check_spicetify_update: false, extensions: [], custom_apps: [] }
 
   const isPlatform = v => v && typeof v === 'object' && typeof v.version === 'string' && v.operatingSystem && typeof v.getRegistry === 'function'
 
@@ -46,7 +46,7 @@
       // No sp:// Cosmos on the web: https only, Spotify hosts get the user's token, everything else is a plain fetch
       const request = method => async (url, body, headers) => {
         const u = new URL(url)
-        if (u.protocol !== 'https:') throw new Error('CosmosAsync: ' + u.protocol + ' endpoints are not available in spictfy')
+        if (u.protocol !== 'https:') throw new Error('CosmosAsync: ' + u.protocol + ' endpoints are not available in spicytop')
         const spotify = /(^|\.)spotify\.com$/.test(u.hostname)
         const opts = { method: method.toUpperCase(), headers: { 'Content-Type': 'application/json', ...(headers || {}) } }
         if (spotify) opts.headers.Authorization = 'Bearer ' + S.Platform.AuthorizationAPI.getState().token.accessToken

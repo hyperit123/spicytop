@@ -56,8 +56,8 @@ function ensureButton() {
     btn.append(icon(null, 16))
   }
   btn.dataset.spictfyStore = ''
-  btn.setAttribute('aria-label', 'spictfy store')
-  btn.title = 'spictfy store (Ctrl+Shift+S)'
+  btn.setAttribute('aria-label', 'spicytop store')
+  btn.title = 'spicytop store (Ctrl+Shift+S)'
   btn.addEventListener('click', e => {
     e.preventDefault()
     e.stopPropagation()

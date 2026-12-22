@@ -6,7 +6,7 @@ const { app, net } = require('electron')
 const fs = require('fs')
 const path = require('path')
 
-const UA = 'spictfy'
+const UA = 'spicytop'
 const RAW = 'https://raw.githubusercontent.com'
 const MARKETPLACE = 'spicetify/marketplace'
 const SNIPPETS_URL = `${RAW}/${MARKETPLACE}/main/resources/snippets.json`

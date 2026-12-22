@@ -5,6 +5,10 @@ const store = require('./store')
 const storeView = require('./store-view')
 const extHost = require('./ext-host')
 
+// The app used to be called spictfy: keep using that data folder (Spotify login, themes, store) if it exists
+const oldData = path.join(app.getPath('appData'), 'spictfy')
+if (fs.existsSync(oldData)) app.setPath('userData', oldData)
+
 const themeDir = () => path.join(app.getPath('userData'), 'themes')
 
 function loadThemes() {
@@ -33,12 +37,13 @@ function createWindow() {
     width: 1200,
     height: 800,
     autoHideMenuBar: true,
+    icon: path.join(__dirname, 'assets', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'spotify-preload.js') } // adds the store button
   })
   mainWin = win
   // Spotify may reject user agents that mention Electron
   win.webContents.userAgent = win.webContents.userAgent
-    .replace(/ (Electron|spictfy)\/\S+/gi, '')
+    .replace(/ (Electron|spicytop|spictfy)\/\S+/gi, '')
   win.webContents.on('did-finish-load', () => {
     cssKeys = [] // a fresh page has none of the old injections
     applyCss()
@@ -51,7 +56,7 @@ function createWindow() {
 function buildMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     {
-      label: 'spictfy',
+      label: 'spicytop',
       submenu: [
         { label: 'Theme store', accelerator: 'CmdOrCtrl+Shift+S', click: () => storeView.toggle() },
         { type: 'separator' },

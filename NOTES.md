@@ -16,10 +16,10 @@
   Spotify-host list) and replaced their `Access-Control-Expose-Headers` with `*`, which can hide `Content-Range` from the player.
 - Changed: the rewrite now only touches responses whose `Access-Control-Allow-Origin` would block the page; responses that
   already allow it (`*` or `https://open.spotify.com`) are left untouched.
-- Not tested: when checked, playback was on another Spotify Connect device, so local playback in spictfy wasn't exercised.
+- Not tested: when checked, playback was on another Spotify Connect device, so local playback in spicytop wasn't exercised.
   Widevine EME check in the page: OK.
 - Next:
-  1. Play a song with spictfy itself as the device (Connect menu, bottom right), Spicy Lyrics on. Does it still stop at ~12 s?
+  1. Play a song with spicytop itself as the device (Connect menu, bottom right), Spicy Lyrics on. Does it still stop at ~12 s?
   2. If yes: turn Spicy Lyrics off (store, Extensions tab; Spotify reloads) and retry. Fixed means it's still the extension
      path (CSP/CORS/wrapper); not fixed means a castlabs/Widevine problem (look at VMP signing via castlabs EVS).
   3. Watch with `npx electron . --remote-debugging-port=9222` and log the audio requests' status/CORS headers and the

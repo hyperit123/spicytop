@@ -1,4 +1,4 @@
-# spictfy
+# spicytop
 
 Test version of a Vesktop-style desktop wrapper for the Spotify web player.
 
