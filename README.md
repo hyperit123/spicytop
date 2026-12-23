@@ -36,6 +36,7 @@ or you'll be logged out of Spotify.
 - `themes/hide-install-app.css` hides the "Install App" button (seeded on first run only; copy it into an existing themes folder by hand).
 - Store: the bag button in the top bar (next to Home), Ctrl+Shift+S, or `npm start -- --store` opens it over Spotify's centre area (the library, top bar, Now Playing panel and player stay usable); Esc or the X closes it. It browses the Spicetify Marketplace catalog. Themes (one active at a time, with colour scheme picker) and CSS snippets apply live. State is kept in `store/` under the app's userData folder, separate from your themes folder.
   - **Custom CSS** tab: write your own snippets, switch them on/off, edit, delete.
+  - The active colour scheme also colours the parts a theme's own CSS misses (top bar, buttons, text, player bar), the store and the lyrics view.
   - Themes get their `user.css` + `color.ini` only; `theme.js` is ignored, so JS-heavy themes (e.g. Dribbblish) look partial.
   - Theme/extension lists come from GitHub's search API, unauthenticated: ~10 searches/min.
 - **Extensions** tab (experimental): Spicetify extensions such as Spicy Lyrics. They are other people's code running inside your Spotify session, so only install ones you trust.

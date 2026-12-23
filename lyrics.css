@@ -1,11 +1,14 @@
-/* spicytop built-in lyrics view (spotify-preload.js draws it, main.js injects this CSS) */
+/* spicytop built-in lyrics view (spotify-preload.js draws it, main.js injects this CSS).
+   --stl-bg / --stl-fg follow the active theme's scheme; black and white without one. */
 .stl-view {
   position: fixed;
   z-index: 9000;
   overflow: hidden;
   border-radius: 8px;
-  background: #121212;
-  color: #fff;
+  --stl-bg: var(--spice-rgb-main, 0,0,0);
+  --stl-fg: var(--spice-rgb-text, 255,255,255);
+  background: var(--spice-main, #121212);
+  color: rgb(var(--stl-fg));
   font-family: inherit;
   opacity: 0;
   transition: opacity .25s ease;
@@ -26,13 +29,13 @@
 @keyframes stl-drift { to { transform: rotate(360deg); } }
 .stl-view::before {
   content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
-  background: linear-gradient(180deg, rgba(0,0,0,.45), rgba(0,0,0,.25) 40%, rgba(0,0,0,.55));
+  background: linear-gradient(180deg, rgba(var(--stl-bg),.55), rgba(var(--stl-bg),.45) 40%, rgba(var(--stl-bg),.6));
 }
 
 .stl-head {
   position: absolute; top: 0; left: 0; right: 0; z-index: 2;
   display: flex; align-items: center; gap: 12px; padding: 16px 20px;
-  background: linear-gradient(180deg, rgba(0,0,0,.45), transparent);
+  background: linear-gradient(180deg, rgba(var(--stl-bg),.45), transparent);
 }
 .stl-head img { width: 44px; height: 44px; border-radius: 6px; box-shadow: 0 4px 16px rgba(0,0,0,.5); }
 .stl-head .stl-meta { min-width: 0; flex: 1; }
@@ -40,9 +43,9 @@
 .stl-head .stl-artist { font-size: 13px; opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stl-close {
   flex: none; width: 32px; height: 32px; border: 0; border-radius: 50%; cursor: pointer;
-  background: rgba(0,0,0,.35); color: #fff; font-size: 18px; line-height: 32px;
+  background: rgba(var(--stl-bg),.35); color: rgb(var(--stl-fg)); font-size: 18px; line-height: 32px;
 }
-.stl-close:hover { background: rgba(0,0,0,.6); }
+.stl-close:hover { background: rgba(var(--stl-bg),.6); }
 
 .stl-scroll {
   position: absolute; inset: 0; overflow-y: auto; scrollbar-width: none;
@@ -57,7 +60,7 @@
   line-height: 1.22;
   letter-spacing: -.01em;
   margin: 0 0 .55em;
-  color: rgba(255,255,255,.38);
+  color: rgba(var(--stl-fg),.38);
   transform-origin: left center;
   transition: color .35s ease, transform .45s cubic-bezier(.2,.7,.2,1), filter .45s ease, opacity .45s ease;
   cursor: pointer;
@@ -66,34 +69,34 @@
   overflow-wrap: anywhere;
   filter: blur(calc(var(--d, 0) * .7px));
 }
-.stl-line:hover { color: rgba(255,255,255,.7); filter: none; }
-.stl-line.stl-past { color: rgba(255,255,255,.5); }
+.stl-line:hover { color: rgba(var(--stl-fg),.7); filter: none; }
+.stl-line.stl-past { color: rgba(var(--stl-fg),.5); }
 .stl-line.stl-active {
   transform: scale(1.04);
-  filter: drop-shadow(0 0 18px rgba(255,255,255,.28));
+  filter: drop-shadow(0 0 18px rgba(var(--stl-fg),.28));
   color: transparent;
-  background: linear-gradient(90deg, #fff calc(var(--p, 0) * 100%), rgba(255,255,255,.4) calc(var(--p, 0) * 100% + 10%));
+  background: linear-gradient(90deg, rgb(var(--stl-fg)) calc(var(--p, 0) * 100%), rgba(var(--stl-fg),.4) calc(var(--p, 0) * 100% + 10%));
   -webkit-background-clip: text;
   background-clip: text;
 }
 /* Instrumental break: three dots that fill up */
 .stl-line.stl-gap { display: flex; gap: .3em; height: 1em; align-items: center; }
 .stl-gap i {
-  width: .32em; height: .32em; border-radius: 50%; background: rgba(255,255,255,.35);
+  width: .32em; height: .32em; border-radius: 50%; background: rgba(var(--stl-fg),.35);
   transition: background .2s, transform .3s;
 }
 .stl-gap:not(.stl-active) { opacity: .6; }
 .stl-gap.stl-active { background: none; color: inherit; }
 .stl-gap.stl-active i { animation: stl-breathe 1.6s ease-in-out infinite; }
-.stl-gap i.stl-on { background: #fff; }
+.stl-gap i.stl-on { background: rgb(var(--stl-fg)); }
 @keyframes stl-breathe { 50% { transform: scale(1.25); } }
 
 /* Unsynced lyrics: just readable text */
-.stl-plain .stl-line { cursor: default; color: rgba(255,255,255,.85); filter: none; font-size: clamp(18px, 2.4vw, 32px); }
+.stl-plain .stl-line { cursor: default; color: rgba(var(--stl-fg),.85); filter: none; font-size: clamp(18px, 2.4vw, 32px); }
 
 .stl-msg {
   position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 0 10%;
-  font-size: clamp(20px, 2.6vw, 34px); font-weight: 700; color: rgba(255,255,255,.75);
+  font-size: clamp(20px, 2.6vw, 34px); font-weight: 700; color: rgba(var(--stl-fg),.75);
   pointer-events: none;
 }
 .stl-credit {

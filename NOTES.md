@@ -73,3 +73,10 @@
 
 ## Not tested
 - Ctrl+Shift+S accelerator (the button and `npm start -- --store` work).
+
+## Theme consistency
+- Cause 1: `insertCSS` ranks below the page's own stylesheets, so themes lost every specificity tie to Spotify. `applyCss` now also adds the CSS as adopted stylesheets, which rank above. `insertCSS` stays because adopted sheets ignore `@import`.
+- Cause 2: the Spicetify CLI rewrites Spotify's CSS to read `--spice-*`; the web player can't be patched, so Spotify's own colour variables kept their defaults. `theme-bridge.js` maps them onto the active scheme, and fills in keys a scheme leaves out. It goes in before the theme, so the theme wins.
+- Hard-coded Spotify colours are matched by `data-testid`/id, never by hashed class names. Don't paint all children of the frame: some are invisible full-size layers that then hide the page.
+- Text on cover art, coloured headers and Browse tiles stays white on purpose.
+- When testing with `document.adoptedStyleSheets`, restore from `window.__spicytopSheets`: the getter returns a live list, not a copy.

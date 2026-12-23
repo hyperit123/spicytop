@@ -43,6 +43,9 @@ async function fit() {
   view.setBounds(b)
 }
 
+// Shown while the store page loads; the page colours itself from store:state
+const paint = () => view.setBackgroundColor(store.activePalette()?.main || '#121212')
+
 function ensureView(host) {
   if (view && !view.webContents.isDestroyed()) return view
   view = new WebContentsView({
@@ -53,7 +56,7 @@ function ensureView(host) {
       sandbox: true
     }
   })
-  view.setBackgroundColor('#121212')
+  paint()
   const wc = view.webContents
   wc.setWindowOpenHandler(() => ({ action: 'deny' }))
   wc.on('will-navigate', e => e.preventDefault())
@@ -116,6 +119,7 @@ function register({ host, onChange }) {
       try {
         const data = await fn(...args)
         if (changes) await onChange(changes)
+        if (changes === 'css') paint()
         return { ok: true, data }
       } catch (err) {
         return { ok: false, error: err.message }

@@ -43,7 +43,17 @@ async function applyCss() {
   for (const key of cssKeys) await wc.removeInsertedCSS(key).catch(() => {})
   cssKeys = []
   const lyricsCss = fs.readFileSync(path.join(__dirname, 'lyrics.css'), 'utf8') // built-in lyrics view
-  for (const css of [lyricsCss, ...loadThemes(), ...store.activeCss()]) cssKeys.push(await wc.insertCSS(css))
+  const sheets = [store.baseCss(), lyricsCss, ...loadThemes(), ...store.activeCss()].filter(Boolean)
+  // insertCSS ranks below the page's own stylesheets, so on equal specificity Spotify beats the theme. Spicetify themes
+  // expect to load last, hence the same CSS again as adopted stylesheets, which rank above them.
+  // insertCSS stays for @import, which adopted stylesheets ignore.
+  for (const css of sheets) cssKeys.push(await wc.insertCSS(css))
+  await wc.executeJavaScript(`(() => {
+    const mine = window.__spicytopSheets || []
+    const next = ${JSON.stringify(sheets)}.map(css => { const s = new CSSStyleSheet(); s.replaceSync(css); return s })
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets.filter(s => !mine.includes(s)), ...next]
+    window.__spicytopSheets = next
+  })()`).catch(e => console.error('[spicytop] theme order:', e.message))
 }
 
 function createWindow() {

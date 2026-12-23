@@ -5,6 +5,7 @@
 const { app, net } = require('electron')
 const fs = require('fs')
 const path = require('path')
+const { palette, fillScheme, bridgeCss } = require('./theme-bridge')
 
 const UA = 'spicytop'
 const RAW = 'https://raw.githubusercontent.com'
@@ -36,6 +37,7 @@ function state() {
   const s = readState()
   return {
     theme: s.theme,
+    colors: activePalette(), // so the store matches the theme
     snippets: Object.keys(s.snippets),
     custom: Object.entries(s.custom).map(([id, c]) => ({ id, title: c.title, code: c.code, enabled: !!c.enabled })),
     extensions: Object.values(s.extensions).map(e => ({ id: e.id, name: e.name, enabled: !!e.enabled }))
@@ -386,14 +388,22 @@ function deleteCustom(id) {
 }
 
 // ---------- what main.js injects ----------
+function activeScheme() {
+  const s = readState()
+  if (!s.theme) return null
+  try { return JSON.parse(fs.readFileSync(file('schemes.json'), 'utf8'))[s.theme.scheme] || null } catch { return null }
+}
+const activePalette = () => palette(activeScheme())
+// Goes in before any theme or snippet, so they can all override it
+const baseCss = () => bridgeCss(activePalette())
+
 function activeCss() {
   const out = []
   const s = readState()
   if (s.theme) {
     try {
       const css = fs.readFileSync(file('theme.css'), 'utf8')
-      const schemes = JSON.parse(fs.readFileSync(file('schemes.json'), 'utf8'))
-      out.push(schemeVars(schemes[s.theme.scheme]) + css)
+      out.push(schemeVars(fillScheme(activeScheme())) + css)
     } catch (e) {
       console.error('store theme unreadable:', e.message)
     }
@@ -404,7 +414,7 @@ function activeCss() {
 }
 
 module.exports = {
-  state, fetchThemes, fetchSnippets, installTheme, removeTheme, setScheme, setSnippet, repoUrl, activeCss,
+  state, fetchThemes, fetchSnippets, installTheme, removeTheme, setScheme, setSnippet, repoUrl, activeCss, baseCss, activePalette,
   saveCustom, setCustomEnabled, deleteCustom,
   fetchExtensions, installExtension, removeExtension, setExtension, activeExtensions, hasEnabledExtensions
 }

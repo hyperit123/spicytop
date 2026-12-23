@@ -188,7 +188,19 @@ function renderActive() {
   if (snips) box.append(snips)
 }
 
+// The active theme's colours, or none for the defaults in style.css
+function paint() {
+  const c = st.colors || {}
+  const root = document.documentElement.style
+  for (const k of ['main', 'text', 'subtext', 'elevated', 'elevatedHighlight', 'border', 'muted', 'accent', 'accentHover', 'onAccent']) {
+    if (c[k]) root.setProperty(`--${k}`, c[k])
+    else root.removeProperty(`--${k}`)
+  }
+  root.colorScheme = c.light ? 'light' : 'dark'
+}
+
 function render() {
+  paint()
   for (const b of document.querySelectorAll('nav button')) b.classList.toggle('on', b.dataset.tab === tab)
   renderActive()
   $('#custom-form').hidden = tab !== 'custom'

@@ -85,7 +85,7 @@ function ensureButton() {
     if (wrap) { wrap.append(icon(svg, size)); btn.append(wrap) } else btn.append(icon(svg, size))
   } else {
     btn = document.createElement('button')
-    btn.style.cssText = 'width:32px;height:32px;border:0;border-radius:50%;background:none;color:#b3b3b3;cursor:pointer;display:grid;place-items:center'
+    btn.style.cssText = 'width:32px;height:32px;border:0;border-radius:50%;background:none;color:var(--text-subdued,#b3b3b3);cursor:pointer;display:grid;place-items:center'
     btn.append(icon(null, 16))
   }
   btn.dataset.spictfyStore = ''
@@ -338,7 +338,7 @@ function updateLyricsButton() {
   const b = document.querySelector('[data-spicytop-lyrics]')
   if (b) {
     b.setAttribute('aria-pressed', String(LY.open))
-    b.style.color = LY.open ? '#1ed760' : ''
+    b.style.color = LY.open ? 'var(--text-bright-accent, #1ed760)' : ''
   }
   // Spotify's own lyrics button is greyed out (and not clickable) while ours is open
   const own = document.querySelector('[data-testid="lyrics-button"]')
