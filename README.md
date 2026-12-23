@@ -7,7 +7,29 @@ npm install
 npm start
 ```
 
+**Mac app:** `npm run mac-app` builds `dist/spicytop.app` (name "spicytop" in the Dock, menu bar and Cmd+Tab, fire icon).
+Open it with `npm run app` or double-click it; drag it to the Dock to keep it there. It runs this folder's code, so
+code changes need no rebuild. Rebuild after moving this folder or after re-installing / re-signing Electron
+(run `npm run vmp-sign` first). The first launch may ask for Keychain access to "spicytop Safe Storage": allow it,
+or you'll be logged out of Spotify.
+
 - Playback needs Widevine, via [castlabs Electron](https://github.com/castlabs/electron-releases). Untested on Linux.
+- **macOS/Windows: the Electron binary must be VMP-signed with a free castlabs EVS account**, or Spotify's license server
+  answers 403 and every track stops after a few seconds / skips. The stock castlabs build only has a development signature.
+  Once (quit spicytop first):
+  ```bash
+  python3 -m pip install --upgrade castlabs-evs
+  python3 -m castlabs_evs.account signup   # or: reauth
+  npm run vmp-sign
+  ```
+  Re-run `npm run vmp-sign` after every reinstall/upgrade of Electron.
+- pnpm blocks dependency build scripts by default; `pnpm-workspace.yaml` allows Electron's, which downloads the binary.
+- **Spotify Connect name:** this player shows up as "spicytop (<your computer's name>)" on your other devices and in the Connect menu.
+- **Synced lyrics** (built in, no extension needed): the two-notes button at the start of the player bar's buttons (right side), or Ctrl+Shift+L.
+  While it's open, Spotify's own lyrics button is greyed out, and opening it closes the store.
+  Opens over the centre area: lines highlight in time with the song, click a line to jump there, scroll to look around
+  (auto-scroll resumes after a few seconds), Esc or X closes. Lyrics come from [LRCLIB](https://lrclib.net), a free open
+  lyrics database (no account); songs it doesn't have show "No lyrics found", unsynced ones show as plain text.
 - Themes: `.css` files in the themes folder printed at startup. Ctrl+R reloads.
 - `themes/hide-install-app.css` hides the "Install App" button (seeded on first run only; copy it into an existing themes folder by hand).
 - Store: the bag button in the top bar (next to Home), Ctrl+Shift+S, or `npm start -- --store` opens it over Spotify's centre area (the library, top bar, Now Playing panel and player stay usable); Esc or the X closes it. It browses the Spicetify Marketplace catalog. Themes (one active at a time, with colour scheme picker) and CSS snippets apply live. State is kept in `store/` under the app's userData folder, separate from your themes folder.

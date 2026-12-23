@@ -9,7 +9,16 @@
 
 ## Open bugs
 
-### Audio cuts out after ~12 s / songs skip (reported, NOT verified fixed)
+### Audio cuts out / songs skip: CAUSE FOUND (2026-12-23, macOS)
+- `widevine-license/v1/audio/license` answers **403** for every track; the player plays the clear lead for a few seconds,
+  then moves on to the next track, which fails the same way. Seen with CDP on a local-device play.
+- Cause: the castlabs build is only VMP-signed for development; Spotify's production license server rejects it.
+  Fix: production VMP signing via castlabs EVS (`npm run vmp-sign`, see README). Verified 2026-12-23 after signing
+  ("streaming" signature): license 200, key `usable`, a track played 0:00 → 0:22 without skipping (Spicy Lyrics on).
+- Also found: the Electron binary was missing (pnpm skipped Electron's postinstall). `pnpm-workspace.yaml` now allows it.
+- The CORS theory below was wrong (audio CDN is `audio-fa-tls13.spotifycdn.com`, `acao=*`, untouched).
+
+### (old) Audio cuts out after ~12 s / songs skip
 - Reported: it skips 5 times. (Several skips in a row fits the web player moving on after each track fails to play,
   i.e. an audio/DRM fetch failure, more than random skipping.)
 - Suspected cause: the CORS rewrite in `ext-host.js` also hit Spotify's audio CDN responses (`*.akamaized.net` isn't on the
@@ -24,6 +33,32 @@
      path (CSP/CORS/wrapper); not fixed means a castlabs/Widevine problem (look at VMP signing via castlabs EVS).
   3. Watch with `npx electron . --remote-debugging-port=9222` and log the audio requests' status/CORS headers and the
      player position (a CDP script, as during development). Close the port again afterwards (`npm start`).
+
+### Branding (2026-12-23)
+- Connect device name: `spotify-preload.js` rewrites `device.name` in `POST /track-playback/v1/devices` (fetch/XHR hook
+  in the main world via `contextBridge.executeInMainWorld`) to "spicytop (<ComputerName>)" (`scutil --get ComputerName`,
+  from main.js over sync IPC). The local picker's hardcoded "This web browser" text is relabelled too (English UI only).
+  Verified: registration body and the Connect panel show the new name.
+- `scripts/make-mac-app.sh` -> `dist/spicytop.app`: copy of Electron.app, CFBundleName/DisplayName "spicytop",
+  CFBundleIdentifier `app.spicytop`, icns from assets/icon.png, `Resources/app` launcher requiring this folder's main.js,
+  outer bundle re-signed ad hoc (not --deep). The VMP sig lives in Electron Framework, untouched: EVS verify-pkg says valid,
+  and playback (license 200) works in the app. `codesign --verify --deep --strict` complains about Electron Framework's
+  resources, but the stock castlabs Electron.app does the same.
+- `npm start` also sets the fire icon in the Dock (`app.dock.setIcon`); the name there stays "Electron" (bundle plist).
+- Lyrics CSS uses !important + extra specificity for sizes because themes like "text" force font-size on `*`.
+
+### Store -> Home got stuck (fixed 2026-12-23)
+- Clicking Home (or a library item) left the store view on top, so nothing seemed to happen, above all when already on Home.
+- Now: the store closes when Spotify's path changes (`did-navigate-in-page`, not reloads), and when Home or search is
+  clicked/focused (`store:closeFromPage` from `spotify-preload.js`). Player controls leave it open. `fit()` no longer
+  falls back to covering the whole window (top bar included) once it has had real bounds. Tested with CDP, all 5 flows OK.
+
+### Built-in lyrics (added 2026-12-23)
+- `lyrics.js` (main: LRCLIB `/api/get`, then `/api/search` fallback, in-memory cache), `lyrics.css`, view in `spotify-preload.js`.
+- Track from `navigator.mediaSession.metadata`; position from the progress slider's `value` *attribute* (exact ms; the
+  `.value` property snaps to the 5 s step), extrapolated between its ~1 s updates. Seek = set value with step="any" + input/change events.
+- Tested on "Die For You" (Joji): sync, gap dots, click-to-seek all OK. Not tested: playback on another Connect device,
+  non-English UI, very long titles.
 
 ### Spicy Lyrics shows no lyrics (won't fix)
 - Its API (`api.spicylyrics.org/query`) answers 418; its own notice says "Client check: required, no pass". The service only

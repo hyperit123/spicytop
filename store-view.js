@@ -30,6 +30,7 @@ async function fit() {
   if (!view || !host || host.isDestroyed() || view.webContents.isDestroyed()) return
   const [W, H] = host.getContentSize()
   const r = await centreRect(host)
+  if (!r && lastBounds) return // centre area briefly missing (Spotify re-rendering): keep the last bounds, never cover the top bar
   let b = { x: 0, y: 0, width: W, height: H }
   if (r) {
     const z = host.webContents.getZoomFactor()
@@ -58,6 +59,17 @@ function ensureView(host) {
   wc.on('will-navigate', e => e.preventDefault())
   wc.loadFile(path.join(__dirname, 'store', 'index.html'))
   host.on('resize', fit)
+  // Only real page changes inside Spotify (not a reload after installing an extension, not query/hash tweaks)
+  let lastPath = null
+  const pathOf = url => { try { return new URL(url).pathname } catch { return url } }
+  host.webContents.on('did-navigate-in-page', (e, url, isMainFrame) => {
+    if (!isMainFrame) return
+    const p = pathOf(url)
+    if (shown && lastPath !== null && p !== lastPath) close()
+    lastPath = p
+  })
+  host.webContents.on('did-navigate', (e, url) => { lastPath = pathOf(url) })
+  lastPath = pathOf(host.webContents.getURL())
   host.once('closed', () => {
     clearInterval(fitTimer)
     if (view && !view.webContents.isDestroyed()) view.webContents.close()
@@ -131,6 +143,10 @@ function register({ host, onChange }) {
   ipcMain.on('store:toggle', e => {
     const h = getHost()
     if (h && !h.isDestroyed() && e.sender === h.webContents) toggle()
+  })
+  ipcMain.on('store:closeFromPage', e => {
+    const h = getHost()
+    if (shown && h && !h.isDestroyed() && e.sender === h.webContents) close()
   })
 }
 

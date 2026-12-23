@@ -4,7 +4,10 @@
   "private": true,
   "main": "main.js",
   "scripts": {
-    "start": "electron ."
+    "start": "electron .",
+    "vmp-sign": "python3 -m castlabs_evs.vmp sign-pkg node_modules/electron/dist",
+    "mac-app": "sh scripts/make-mac-app.sh",
+    "app": "open dist/spicytop.app"
   },
   "devDependencies": {
     "electron": "github:castlabs/electron-releases#v45.5.0+wvcus"
