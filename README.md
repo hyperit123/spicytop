@@ -7,6 +7,8 @@ npm install
 npm start
 ```
 
+**Icon:** `assets/icon.svg` (original artwork); `npm run icons` renders `icon.png` + `icon.ico` from it.
+
 **Mac app:** `npm run mac-app` builds `dist/spicytop.app` (name "spicytop" in the Dock, menu bar and Cmd+Tab, fire icon).
 Open it with `npm run app` or double-click it; drag it to the Dock to keep it there. It runs this folder's code, so
 code changes need no rebuild. Rebuild after moving this folder or after re-installing / re-signing Electron
@@ -42,3 +44,10 @@ or you'll be logged out of Spotify.
   - Spicy Lyrics installs and its UI shows up, but its lyrics API (api.spicylyrics.org) answers "Request blocked" to the web player, so no lyrics load. That's the service refusing the client, nothing to fix here. Other extensions depend on their own backends; only Spicy Lyrics was tried.
   - Installing the first one, or turning any off, reloads Spotify (playback stops). Custom apps (`spicetify-apps`) aren't supported.
 - Modding Spotify likely breaks its ToS.
+
+## License
+
+spicytop is MIT licensed, see [LICENSE](LICENSE). `vendor/spicetifyWrapper.js` is Spicetify's code under the
+LGPL-2.1 ([vendor/LICENSE-spicetify.txt](vendor/LICENSE-spicetify.txt), source and changes in [vendor/README.md](vendor/README.md)).
+Themes, snippets, extensions and lyrics are downloaded at runtime and stay under their own authors' terms.
+Not affiliated with or endorsed by Spotify.
