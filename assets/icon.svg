@@ -1,52 +1,38 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <!-- spicytop icon: original artwork, drawn for this project. Rebuild the PNG/ICO with `npm run icons`. -->
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 128 128" width="512" height="512" role="img">
+  <title>Spicytop / Ignite</title>
+  <desc>Flame from design 2 and gold eighth note from design 3.</desc>
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#2a1538"/>
-      <stop offset="1" stop-color="#0e0a14"/>
+    <linearGradient id="e1a-heat" x1=".25" y1="0" x2=".6" y2="1">
+      <stop offset="0" stop-color="#ffc11a"/>
+      <stop offset="0.32" stop-color="#ff6610"/>
+      <stop offset="0.64" stop-color="#ff2928"/>
+      <stop offset="1" stop-color="#d1003b"/>
     </linearGradient>
-    <radialGradient id="glow" cx="0.5" cy="0.68" r="0.5">
-      <stop offset="0" stop-color="#ff5a2a" stop-opacity="0.55"/>
-      <stop offset="1" stop-color="#ff5a2a" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="flame" x1="0" y1="1" x2="0" y2="0">
-      <stop offset="0" stop-color="#ff2e63"/>
-      <stop offset="0.55" stop-color="#ff7a1a"/>
-      <stop offset="1" stop-color="#ffc14d"/>
-    </linearGradient>
-    <linearGradient id="core" x1="0" y1="1" x2="0" y2="0">
-      <stop offset="0" stop-color="#ffb347"/>
-      <stop offset="1" stop-color="#fff1b8"/>
+    
+    <path id="e1a-shape" d="M43 122 C13 122 1 96 12 70 L35 29 L29 62
+       L52 27 L83 2 L68 39 L114 9 L91 55
+       L125 29 L100 81 L118 68 L88 103 Q65 122 43 122 Z"/>
+    <filter id="e1a-glow" filterUnits="userSpaceOnUse" x="-16" y="-16" width="160" height="160" color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="4.5"/>
+    </filter>
+    <linearGradient id="e1b-core" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fffce3"/>
+      <stop offset="1" stop-color="#ffdc50"/>
     </linearGradient>
   </defs>
-
-  <!-- rounded square (macOS icon grid: 824 px inside 1024) -->
-  <rect x="100" y="100" width="824" height="824" rx="190" fill="url(#bg)"/>
-  <rect x="100" y="100" width="824" height="824" rx="190" fill="url(#glow)"/>
-
-  <!-- outer flame -->
-  <path fill="url(#flame)" d="
-    M 530 165
-    C 552 290 716 352 724 535
-    C 731 690 632 818 512 824
-    C 386 830 292 728 296 590
-    C 299 490 350 425 402 386
-    C 396 446 414 488 452 504
-    C 436 382 468 262 530 165 Z"/>
-  <!-- inner core -->
-  <path fill="url(#core)" d="
-    M 522 412
-    C 546 492 632 548 628 660
-    C 625 742 572 790 512 790
-    C 448 790 398 744 400 674
-    C 402 604 448 570 474 544
-    C 476 588 490 612 512 620
-    C 498 552 500 480 522 412 Z"/>
-
-  <!-- music note, cut into the core -->
-  <g fill="#3a1030">
-    <rect x="528" y="566" width="20" height="148" rx="10"/>
-    <path d="M 538 566 C 580 576 604 600 606 642 C 590 620 568 610 546 606 Z"/>
-    <ellipse cx="510" cy="712" rx="44" ry="33" transform="rotate(-22 510 712)"/>
+  <g id="flame">
+    <g fill="url(#e1a-heat)">
+    <use xlink:href="#e1a-shape" opacity=".38" filter="url(#e1a-glow)"/>
+    <use xlink:href="#e1a-shape"/>
+  </g>
+  <path fill="#ff9f13" d="M29 62 L52 27 L83 2 L58 33 Z"/>
+  <path fill="#ff6010" d="M68 39 L114 9 L75 57 Z"/>
+  <path fill="#ff9513" d="M41 116 C20 116 13 97 24 80 L43 55 L39 73 L63 31 L60 53 L95 34 L80 66 L107 52 L79 97 Q59 116 41 116 Z"/>
+  </g>
+  <g id="note">
+    <path fill="#270819" d="M51 76 L59 35 L98 53 L92 81 L73 71 L68 95 C65 107 53 112 41 112
+    C29 112 21 103 25 91 C28 82 39 75 51 76 Z"/>
+  <path fill="url(#e1b-core)" d="M56 83 L63.5 44 L91 57 L88.5 70 L69.5 60 L63 92
+    C61.5 100 52 106 42 106 C34 106 29 100 32 93 C35 86 46 80 56 83 Z"/>
   </g>
 </svg>
