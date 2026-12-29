@@ -51,10 +51,9 @@ const server = https.createServer({ key: fs.readFileSync(at('key')), cert: fs.re
 const hosts = isWindows ? 'C:\\Windows\\System32\\drivers\\etc\\hosts' : '/etc/hosts'
 const before = fs.readFileSync(hosts, 'utf8')
 const setHosts = text => { fs.writeFileSync(at('hosts'), text); if (isWindows) fs.writeFileSync(hosts, text); else admin('cp', [at('hosts'), hosts]) }
-// lets anyone use port 443
-if (process.platform === 'darwin') admin('sysctl', ['-w', 'net.inet.ip.portrange.reservedhigh=0'])
+// lets anyone use port 443; macOS allows that by itself, for all addresses at once (0.0.0.0)
 if (process.platform === 'linux') admin('sysctl', ['-w', 'net.ipv4.ip_unprivileged_port_start=443'])
-server.listen(443, () => {
+server.listen(443, '0.0.0.0', () => {
   setHosts(`${before}\n127.0.0.1 github.com api.github.com\n`)
   const p = spawn(command[0], command.slice(1), { stdio: 'inherit' })
   const done = code => { setHosts(before); process.exit(code) }
