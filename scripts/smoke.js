@@ -112,6 +112,7 @@ async function main() {
     check(isMac ? 'store opens' : 'Ctrl+Shift+S opens the store', await until(storeOpen, 8000))
     const view = await connect((await targets()).find(t => t.url.endsWith('store/index.html')))
     check('store page works', await until(() => view.run('document.querySelectorAll("#active span").length > 0'), 8000))
+    if (process.env.SPICYTOP_THEMES) await require('./themes')({ view, page, check })
     if (!isMac) {
       // The shortcut has to work from inside the store too
       const attached = () => inMain('return process.mainModule.require("electron").BrowserWindow.getAllWindows()[0].contentView.children.some(v => v.webContents?.getURL().endsWith("store/index.html"))')

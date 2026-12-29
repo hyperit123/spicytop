@@ -1,4 +1,3 @@
-/* Test theme: green scrollbar + tinted background. Edit, then Ctrl+R. */
-::-webkit-scrollbar-thumb { background: #1db954 !important; }
-:root { --background-base: #0b1a12 !important; }
-.encore-dark-theme { --background-base: #0b1a12 !important; }
+/* Your own CSS goes in this folder. Take a rule out of its comment and press Ctrl+R (⌘R on macOS) to see it. */
+/* ::-webkit-scrollbar-thumb { background: #1db954 !important; } */
+/* .encore-dark-theme { --background-base: #0b1a12 !important; } */

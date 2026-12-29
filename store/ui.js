@@ -21,7 +21,7 @@ const loaded = { themes: false, snippets: false, extensions: false }
 const next = { themes: 1, extensions: 1 } // next catalog page per tab, null when exhausted
 let busy = null // id of the item being installed/removed
 let editing = null // id of the custom snippet in the form, null when adding a new one
-let armed = null // custom snippet whose Delete was clicked once
+let armed = null // what was clicked once and needs a second click: a custom snippet's Delete, Trust & install, a theme's scripts
 
 const msg = (text, info = false) => {
   const m = $('#msg')
@@ -78,7 +78,7 @@ function themeCard(t) {
     t.preview ? el('img', { src: t.preview, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }) : el('div', { class: 'noimg' }, 'No preview'),
     el('div', { class: 'body' },
       el('h3', {}, t.name),
-      el('p', { class: 'meta' }, `${t.authors.join(', ')} · ★ ${t.stars}`),
+      el('p', { class: 'meta' }, `${t.authors.join(', ')} · ★ ${t.stars}${t.scripts ? ' · has a script' : ''}`),
       el('p', { class: 'desc' }, t.description),
       el('div', { class: 'actions' },
         active
@@ -169,6 +169,26 @@ async function saveCustom() {
   if (await act('save', () => api.saveCustom({ id: editing, title: $('#c-title').value, code }))) resetForm()
 }
 
+// A theme's own JavaScript is off until the user says they trust it, like an extension
+function scriptSwitch(t) {
+  const isArmed = armed === 'theme-scripts'
+  const flip = async () => {
+    if (!t.scriptsOn && !isArmed) { armed = 'theme-scripts'; render(); return }
+    armed = null
+    await act('theme-scripts', () => api.setThemeScripts(!t.scriptsOn))
+  }
+  const note = t.scriptsOn
+    ? 'Its script is running.'
+    : isArmed
+      ? "This runs the author's code in your Spotify session, with access to your account. Spotify reloads and playback stops."
+      : 'This theme also has a script. If something looks off without it, you can turn it on.'
+  return [
+    el('span', { class: 'none' }, note),
+    el('button', { class: 'btn', disabled: busy ? '' : null, onclick: flip },
+      busy === 'theme-scripts' ? 'Working…' : t.scriptsOn ? 'Turn script off' : isArmed ? 'Trust & run' : 'Turn script on')
+  ]
+}
+
 function renderActive() {
   const box = $('#active')
   box.replaceChildren()
@@ -186,6 +206,7 @@ function renderActive() {
   }
   box.append(el('button', { class: 'btn danger', onclick: () => act(null, () => api.removeTheme()) }, 'Remove theme'))
   if (snips) box.append(snips)
+  if ((t.scripts || []).length) box.append(...scriptSwitch(t))
 }
 
 // The active theme's colours, or none for the defaults in style.css

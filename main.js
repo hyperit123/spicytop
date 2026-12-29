@@ -8,6 +8,7 @@ const storeView = require('./store-view')
 const extHost = require('./ext-host')
 const lyrics = require('./lyrics')
 const playback = require('./playback')
+const spicetifyCss = require('./spicetify-css')
 
 const SPOTIFY = 'https://open.spotify.com'
 const isMac = process.platform === 'darwin'
@@ -35,6 +36,12 @@ app.userAgentFallback = app.userAgentFallback.replace(/ (Electron|spicytop|spict
 
 const themeDir = () => path.join(app.getPath('userData'), 'themes')
 
+// 0.0.1 put this in every new themes folder, and its dark green won over any store theme. Skip it unless it was edited.
+const OLD_EXAMPLE = `/* Test theme: green scrollbar + tinted background. Edit, then Ctrl+R. */
+::-webkit-scrollbar-thumb { background: #1db954 !important; }
+:root { --background-base: #0b1a12 !important; }
+.encore-dark-theme { --background-base: #0b1a12 !important; }`
+
 function loadThemes() {
   const dir = themeDir()
   if (!fs.existsSync(dir)) {
@@ -47,6 +54,7 @@ function loadThemes() {
     .filter(f => f.endsWith('.css'))
     .sort()
     .map(f => fs.readFileSync(path.join(dir, f), 'utf8').replace(/^\uFEFF/, '')) // Notepad's BOM would break the first rule
+    .filter(css => css.replace(/\r/g, '').trim() !== OLD_EXAMPLE)
 }
 
 // Name shown in Spotify Connect: "spicytop (<this computer's name>)" (spotify-preload.js applies it)
@@ -76,7 +84,8 @@ async function applyCss() {
   for (const key of cssKeys) await wc.removeInsertedCSS(key).catch(() => {})
   cssKeys = []
   const lyricsCss = fs.readFileSync(path.join(__dirname, 'lyrics.css'), 'utf8') // built-in lyrics view
-  const sheets = [store.baseCss(), lyricsCss, ...loadThemes(), ...store.activeCss()].filter(Boolean)
+  const own = store.activeCss()
+  const sheets = [store.baseCss(), lyricsCss, spicetifyCss.compat(own), ...[...loadThemes(), ...own].map(spicetifyCss.translate)].filter(Boolean)
   // insertCSS ranks below the page's own stylesheets, so on equal specificity Spotify beats the theme. Spicetify themes
   // expect to load last, hence the same CSS again as adopted stylesheets, which rank above them.
   // insertCSS stays for @import, which adopted stylesheets ignore.
@@ -86,6 +95,9 @@ async function applyCss() {
     const next = ${JSON.stringify(sheets)}.map(css => { const s = new CSSStyleSheet(); s.replaceSync(css); return s })
     document.adoptedStyleSheets = [...document.adoptedStyleSheets.filter(s => !mine.includes(s)), ...next]
     window.__spicytopSheets = next
+    // Chromium can keep the last theme's shadows on the player buttons until they're drawn again
+    const bar = document.querySelector('[data-testid="now-playing-bar"]')
+    if (bar) { bar.style.display = 'none'; void bar.offsetHeight; bar.style.display = '' }
   })()`).catch(e => console.error('[spicytop] theme order:', e.message))
 }
 
@@ -160,6 +172,8 @@ if (!isMac) {
 }
 
 app.whenReady().then(async () => {
+  spicetifyCss.use(store.classMap())
+  store.refreshClassMap().then(fresh => { if (fresh) { spicetifyCss.use(store.classMap()); return applyCss() } }).catch(() => {}) // offline: the last one works
   if (isMac && app.dock) app.dock.setIcon(path.join(__dirname, 'assets', 'icon.png')) // fire icon in the Dock under `npm start` too
   console.log('themes:', themeDir())
   extHost.setup(() => mainWin)
@@ -167,7 +181,10 @@ app.whenReady().then(async () => {
   playback.setup(() => mainWin)
   storeView.register({
     host: () => mainWin,
-    onChange: kind => (kind === 'ext' ? extHost.onChange(mainWin.webContents) : applyCss())
+    onChange: async kind => {
+      if (kind !== 'ext') await applyCss()
+      if (kind !== 'css') await extHost.onChange(mainWin.webContents)
+    }
   })
   buildMenu()
   matchTitleBar()

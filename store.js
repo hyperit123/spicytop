@@ -16,6 +16,7 @@ const PER_PAGE = 30
 const MAX_BYTES = 2 * 1024 * 1024
 const FETCH_HOSTS = new Set(['raw.githubusercontent.com', 'cdn.jsdelivr.net'])
 const NAME_RE = /^[\w.-]+$/
+const MAP_URL = `${RAW}/spicetify/cli/main/css-map.json`
 
 const storeDir = () => path.join(app.getPath('userData'), 'store')
 const file = n => path.join(storeDir(), n)
@@ -45,12 +46,28 @@ function state() {
 }
 
 // ---------- network ----------
-async function text(url, { github = false, max = MAX_BYTES } = {}) {
+// Loopback / LAN / link-local / IPv6 literals / *.local etc.
+function isPrivateHost(h) {
+  h = h.toLowerCase()
+  if (h.startsWith('[') || h.includes(':')) return true
+  const m = h.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/)
+  if (m) {
+    const [a, b] = [Number(m[1]), Number(m[2])]
+    return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224
+  }
+  return !h.includes('.') || /\.(localhost|local|internal|lan|home|home\.arpa|corp|intranet)$/.test(h)
+}
+
+// `anyHost`: some authors keep their theme's CSS on their own site and point to it from the manifest. Any public https host
+// is fine for that, without redirects.
+async function text(url, { github = false, anyHost = false, max = MAX_BYTES } = {}) {
   const u = new URL(url)
-  const ok = u.protocol === 'https:' && (FETCH_HOSTS.has(u.host) || (github && u.host === 'api.github.com'))
+  const listed = FETCH_HOSTS.has(u.host) || (github && u.host === 'api.github.com')
+  const ok = u.protocol === 'https:' && (listed || (anyHost && !u.port && !isPrivateHost(u.hostname)))
   if (!ok) throw new Error(`Blocked host: ${u.host}`)
   const res = await net.fetch(url, {
     headers: { 'User-Agent': UA, Accept: github ? 'application/vnd.github+json' : '*/*' },
+    redirect: listed ? 'follow' : 'error',
     signal: AbortSignal.timeout(15000)
   })
   if (!res.ok) {
@@ -158,8 +175,9 @@ async function searchRepos(topic, page) {
 async function repoThemes(repo) {
   const items = []
   for (const { m, abs, base } of await repoEntries(repo, m => typeof m.usercss === 'string' && m.usercss.trim())) {
-    const item = { ...base, id: `${base.user}/${base.repo}/${m.usercss}` }
-    themeIndex.set(item.id, { ...item, cssUrl: abs(m.usercss), schemesUrl: typeof m.schemes === 'string' && m.schemes ? abs(m.schemes) : null })
+    const include = (Array.isArray(m.include) ? m.include : []).filter(u => typeof u === 'string' && u.trim())
+    const item = { ...base, id: `${base.user}/${base.repo}/${m.usercss}`, scripts: include.length }
+    themeIndex.set(item.id, { ...item, cssUrl: abs(m.usercss), scriptUrls: include.map(abs), schemesUrl: typeof m.schemes === 'string' && m.schemes ? abs(m.schemes) : null })
     items.push(item)
   }
   return items
@@ -217,18 +235,22 @@ function absolutizeUrls(css, base) {
 async function installTheme(id, scheme) {
   const item = themeIndex.get(String(id))
   if (!item) throw new Error('Theme not in the current list. Reload the store and try again.')
-  const css = absolutizeUrls(await text(item.cssUrl), item.cssUrl)
   let schemes = {}
   if (item.schemesUrl) {
-    try { schemes = parseIni(await text(item.schemesUrl)) } catch { /* theme without usable schemes */ }
+    try { schemes = parseIni(await text(item.schemesUrl, { anyHost: true })) } catch { /* theme without usable schemes */ }
   }
   const names = Object.keys(schemes)
+  const css = await text(item.cssUrl, { anyHost: true }).then(t => absolutizeUrls(t, item.cssUrl), e => {
+    if (names.length && /^HTTP 404/.test(e.message)) return '' // only colours, like Spicetify's own "Default"
+    throw e
+  })
   const chosen = scheme && schemes[scheme] ? scheme : names[0] || null
   fs.mkdirSync(storeDir(), { recursive: true })
   fs.writeFileSync(file('theme.css'), css)
   fs.writeFileSync(file('schemes.json'), JSON.stringify(schemes))
   const s = readState()
-  s.theme = { id: item.id, name: item.name, user: item.user, repo: item.repo, scheme: chosen, schemes: names }
+  dropThemeScripts()
+  s.theme = { id: item.id, name: item.name, user: item.user, repo: item.repo, scheme: chosen, schemes: names, scripts: item.scriptUrls, scriptsOn: false }
   writeState(s)
   return state()
 }
@@ -238,7 +260,52 @@ function removeTheme() {
   s.theme = null
   writeState(s)
   for (const f of ['theme.css', 'schemes.json']) fs.rmSync(file(f), { force: true })
+  dropThemeScripts()
   return state()
+}
+
+// Many themes come with JavaScript of their own. Like an extension it can do anything in the Spotify session, so it stays off,
+// and isn't even downloaded, until the user switches it on for that theme.
+const scriptFile = i => file(`theme-script-${i}.js`)
+function dropThemeScripts() {
+  for (let i = 0; fs.existsSync(scriptFile(i)); i++) fs.rmSync(scriptFile(i))
+}
+async function setThemeScripts(on) {
+  const { theme } = readState()
+  if (!theme || !(theme.scripts || []).length) throw new Error('This theme has no scripts')
+  if (on) {
+    const code = await Promise.all(theme.scripts.map(u => text(u, { anyHost: true, max: MAX_EXT })))
+    dropThemeScripts()
+    code.forEach((c, i) => fs.writeFileSync(scriptFile(i), c))
+  } else dropThemeScripts()
+  const s = readState()
+  if (s.theme?.id !== theme.id) throw new Error('The theme changed meanwhile')
+  s.theme.scriptsOn = on
+  writeState(s)
+  return state()
+}
+function activeThemeScripts() {
+  const { theme } = readState()
+  if (!theme?.scriptsOn) return []
+  return (theme.scripts || []).flatMap((u, i) => {
+    try { return [{ id: `theme:${theme.id}#${i}`, name: `${theme.name} (theme script)`, code: fs.readFileSync(scriptFile(i), 'utf8') }] } catch { return [] }
+  })
+}
+
+// ---------- Spicetify's class names (see spicetify-css.js) ----------
+// Spotify renames its classes now and then and Spicetify's list follows, so look for a new one once a day
+function classMap() {
+  const bundled = JSON.parse(fs.readFileSync(path.join(__dirname, 'vendor', 'css-map.json'), 'utf8'))
+  try { return { ...bundled, ...JSON.parse(fs.readFileSync(file('css-map.json'), 'utf8')) } } catch { return bundled }
+}
+async function refreshClassMap() {
+  const f = file('css-map.json')
+  if (fs.existsSync(f) && Date.now() - fs.statSync(f).mtimeMs < 24 * 60 * 60 * 1000) return false
+  const t = await text(MAP_URL)
+  if (Object.keys(JSON.parse(t)).length < 1000) return false
+  fs.mkdirSync(storeDir(), { recursive: true })
+  fs.writeFileSync(f, t)
+  return true
 }
 
 function setScheme(name) {
@@ -340,11 +407,11 @@ function setExtension(id, on) {
   return state()
 }
 
-const hasEnabledExtensions = () => Object.values(readState().extensions).some(e => e.enabled)
+const hasEnabledExtensions = () => { const s = readState(); return !!s.theme?.scriptsOn || Object.values(s.extensions).some(e => e.enabled) }
 
-// Enabled extensions with their cached code, for the Spotify page
+// Enabled extensions with their cached code, for the Spotify page; the theme's own scripts come first
 function activeExtensions() {
-  const out = []
+  const out = activeThemeScripts()
   for (const e of Object.values(readState().extensions)) {
     if (!e.enabled) continue
     try { out.push({ id: e.id, name: e.name, code: fs.readFileSync(file(extFile(e.id)), 'utf8') }) } catch { /* file gone: skip */ }
@@ -414,6 +481,7 @@ function activeCss() {
 }
 
 module.exports = {
+  isPrivateHost, classMap, refreshClassMap, setThemeScripts,
   state, fetchThemes, fetchSnippets, installTheme, removeTheme, setScheme, setSnippet, repoUrl, activeCss, baseCss, activePalette,
   saveCustom, setCustomEnabled, deleteCustom,
   fetchExtensions, installExtension, removeExtension, setExtension, activeExtensions, hasEnabledExtensions

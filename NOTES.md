@@ -24,7 +24,7 @@
 - `scripts/smoke.js` tests a build with a temporary profile, including the licence from castlabs' VMP Lab. DevTools key events don't
   trigger app shortcuts, so it sends them from the main process over `--inspect`.
 - Tested on macOS: source, `dist/spicytop.app`, and the Windows/Linux code paths with `process.platform` faked.
-- **Not tested: a real Windows or Linux machine.** `.github/workflows/build.yml` does that once pushed.
+- Tested on real Windows, Linux and macOS machines by `.github/workflows/`: `build.yml` (own builds) and `test-release.yml` (the published files).
 
 ## Open bugs
 
@@ -89,6 +89,19 @@
 ## Known noise (harmless)
 - `No registration was found for token 'Cosmos'`: the wrapper's Cosmos proxy, not on the web player.
 - 404s on `timesynced-text-distribution/.../spotify:episode:*`: Spotify's own, episodes without transcripts.
+
+## Spicetify themes and snippets on the web player (2026-12-29)
+- Their CSS uses Spicetify's readable class names, which only exist in a desktop app patched by its CLI. `spicetify-css.js` turns each name into
+  `:is(.name, .every-known-hash, :where(<stable selector>))`, which still weighs one class. The hashes come from `vendor/css-map.json`;
+  the stable selectors (table `WEB`) cover parts whose hash differs on the web player. Only add names there whose element still exists on desktop.
+- On a playlist page the rules of the 91 most popular themes that match something went from 5% to 17%, snippets from 8% to 47%. The rest is for other
+  pages, states and old Spotify versions, so 100% isn't the goal.
+- `compat()` handles themes that lay out the page grid themselves: the web player has an extra `top-banner` row that they don't know.
+- Theme scripts are opt-in (`setThemeScripts`) and run through `ext-host.js`. There `document.querySelector` etc. understand the readable names too.
+- `themes/example.css` used to force a dark green background over every theme on each new install. It only has comments now, and `loadThemes` skips the old one.
+- `SPICYTOP_THEMES=1 npm run smoke` tries the most popular themes and all snippets; so does the Build workflow with `themes` ticked.
+- Broken without their script: SpoTUI, WMPotify, AmbientGlass, PioneerVFD, Appletify. Broken either way: Pocket. Script has a syntax error: ktnaOS.
+- Chromium keeps painting the last theme's shadows on the player buttons, so `applyCss` redraws the player bar.
 
 ## Theme consistency
 - Cause 1: `insertCSS` ranks below the page's own stylesheets, so themes lost every specificity tie to Spotify. `applyCss` now also adds the CSS as adopted stylesheets, which rank above. `insertCSS` stays because adopted sheets ignore `@import`.

@@ -5,6 +5,8 @@
 name: Build
 on:
   workflow_dispatch:
+    inputs:
+      themes: { description: Also try the store's themes and snippets, type: boolean, default: false }
   pull_request:
   push:
     tags: ['v*']
@@ -43,10 +45,12 @@ jobs:
       - run: npm run dist
       - name: Start the app (Windows)
         if: runner.os == 'Windows'
+        env: { SPICYTOP_THEMES: "${{ inputs.themes && '1' || '' }}" }
         run: npm run smoke -- release/win-unpacked/spicytop.exe
       # Installed, as a user has it: Chromium's sandbox needs the AppArmor profile from the package
       - name: Start the installed app (Linux)
         if: runner.os == 'Linux'
+        env: { SPICYTOP_THEMES: "${{ inputs.themes && '1' || '' }}" }
         run: |
           sudo apt-get update -qq && sudo apt-get install -y ./release/*-amd64.deb xvfb
           xvfb-run -a npm run smoke -- /opt/spicytop/spicytop

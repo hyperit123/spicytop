@@ -11,5 +11,9 @@ Rebuild: copy that folder, apply the patch to `webpack/module-inventory.js`, the
 `esbuild src/jsHelper/spicetifyWrapper/index.js --bundle --format=iife --minify --legal-comments=none --target=chrome108 --outfile=spicetifyWrapper.js`
 (same options as scripts/build-wrapper.mjs upstream).
 
+`css-map.json` is Spicetify's list of Spotify's class names (hash -> readable name), `css-map.json` from
+https://github.com/spicetify/cli at commit 1246195f8ea5d3c4d4233643e81422cff7a54c23, unchanged apart from the whitespace. Same licence.
+`spicetify-css.js` uses it backwards. The app looks for a newer one once a day and keeps it in `store/` under its userData folder.
+
 On desktop Spicetify patches Spotify's minified code to give the wrapper its platform object; on the web player
 `ext/bootstrap.js` finds it at runtime instead.

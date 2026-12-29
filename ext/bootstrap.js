@@ -6,7 +6,8 @@
   window.__spictfyBoot = true
   const sleep = ms => new Promise(r => setTimeout(r, ms))
   const S = window.Spicetify
-  S.Config = { version: '0.0.0-spicytop', check_spicetify_update: false, extensions: [], custom_apps: [] }
+  const theme = window.__spicytopTheme || {} // set by ext-host.js
+  S.Config = { version: '0.0.0-spicytop', check_spicetify_update: false, extensions: [], custom_apps: [], current_theme: theme.name || '', color_scheme: theme.scheme || '' }
 
   const isPlatform = v => v && typeof v === 'object' && typeof v.version === 'string' && v.operatingSystem && typeof v.getRegistry === 'function'
 
@@ -33,6 +34,21 @@
 
   // Pieces the desktop client provides through Spicetify's patches that the web player doesn't have
   function shims() {
+    const os = /spotify__os--is-(\w+)/.exec(document.documentElement.className)?.[1]
+    const [os_name, app_platform] = { windows: ['windows', 'win32'], macos: ['osx', 'osx'] }[os] || ['linux', 'linux']
+    // the desktop version Spicetify's class names are for (vendor/css-map.json); scripts use it to tell old layouts from new
+    const version = { client_version_triple: '1.2.80', client_version_string: '1.2.80', client_version_int: 128000000 }
+    const own = Object.entries(S.Platform.PlatformData || {}).filter(([, v]) => v != null)
+    Object.defineProperty(S.Platform, 'PlatformData', {
+      configurable: true, writable: true, enumerable: true,
+      value: { os_name, app_platform, os_version: '', ...version, event_sender_context_information: { os_name, app_platform, ...version }, ...Object.fromEntries(own) }
+    })
+    // these throw while there is no track, which stops a theme's script right at the start
+    for (const [name, none] of [['isPlaying', false], ['getProgress', 0], ['getProgressPercent', 0], ['getDuration', 0]]) {
+      const f = S.Player[name]
+      if (f) S.Player[name] = () => (S.Player.data ? f() : none)
+    }
+    if (!localStorage.getItem('spicetify-exp-features')) localStorage.setItem('spicetify-exp-features', '{}') // read without a check
     if (!S.showNotification) {
       S.showNotification = (message, isError = false, msTimeout = 3000) => {
         const box = document.createElement('div')

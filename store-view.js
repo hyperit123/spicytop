@@ -112,14 +112,14 @@ function register({ host, onChange }) {
   getHost = host
 
   const fromStore = e => view && !view.webContents.isDestroyed() && e.sender === view.webContents
-  // changes: 'css' or 'ext' = what the Spotify page must re-apply afterwards
+  // changes: 'css', 'ext' (scripts) or 'theme' (both) = what the Spotify page must re-apply afterwards
   const handle = (name, fn, changes = null) =>
     ipcMain.handle(name, async (e, ...args) => {
       if (!fromStore(e)) return { ok: false, error: 'Not allowed' }
       try {
         const data = await fn(...args)
         if (changes) await onChange(changes)
-        if (changes === 'css') paint()
+        if (changes === 'css' || changes === 'theme') paint()
         return { ok: true, data }
       } catch (err) {
         return { ok: false, error: err.message }
@@ -129,8 +129,9 @@ function register({ host, onChange }) {
   handle('store:state', () => store.state())
   handle('store:themes', page => store.fetchThemes(Number(page) || 1))
   handle('store:snippets', () => store.fetchSnippets())
-  handle('store:installTheme', (id, scheme) => store.installTheme(id, scheme), 'css')
-  handle('store:removeTheme', () => store.removeTheme(), 'css')
+  handle('store:installTheme', (id, scheme) => store.installTheme(id, scheme), 'theme')
+  handle('store:removeTheme', () => store.removeTheme(), 'theme')
+  handle('store:setThemeScripts', on => store.setThemeScripts(!!on), 'ext')
   handle('store:setScheme', name => store.setScheme(String(name)), 'css')
   handle('store:setSnippet', (id, on) => store.setSnippet(id, !!on), 'css')
   handle('store:saveCustom', s => store.saveCustom(s || {}), 'css')

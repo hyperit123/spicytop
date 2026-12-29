@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('spictfy', {
   snippets: call('store:snippets'),
   installTheme: call('store:installTheme'),
   removeTheme: call('store:removeTheme'),
+  setThemeScripts: call('store:setThemeScripts'),
   setScheme: call('store:setScheme'),
   setSnippet: call('store:setSnippet'),
   saveCustom: call('store:saveCustom'),

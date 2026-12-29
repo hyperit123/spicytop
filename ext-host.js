@@ -22,18 +22,8 @@ const corsIds = new Map()
 
 const refreshFlag = () => { extOn = store.hasEnabledExtensions() }
 
-// Never loosen CORS for Spotify's own hosts, or for loopback / LAN / link-local / IPv6 literals / *.local etc.
+// Never loosen CORS for Spotify's own hosts, or for private ones (store.isPrivateHost)
 const spotifyOwned = h => /(^|\.)(spotify\.com|spotifycdn\.com|scdn\.co|spotilocal\.com)$/.test(h)
-function isPrivateHost(h) {
-  h = h.toLowerCase()
-  if (h.startsWith('[') || h.includes(':')) return true
-  const m = h.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/)
-  if (m) {
-    const [a, b] = [Number(m[1]), Number(m[2])]
-    return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224
-  }
-  return !h.includes('.') || /\.(localhost|local|internal|lan|home|home\.arpa|corp|intranet)$/.test(h)
-}
 
 const deleteHeader = (headers, re) => { for (const k of Object.keys(headers)) if (re.test(k)) delete headers[k] }
 const getHeader = (headers, name) => {
@@ -81,7 +71,7 @@ function setup(getHost) {
       // akamaized.net sends `*` plus an expose list the player needs, e.g. Content-Range) are left exactly as they are.
       const acao = getHeader(headers, 'access-control-allow-origin')
       const blocked = acao !== '*' && acao !== origin
-      if (blocked && extOn && !spotifyOwned(url.hostname) && !isPrivateHost(url.hostname)) {
+      if (blocked && extOn && !spotifyOwned(url.hostname) && !store.isPrivateHost(url.hostname)) {
         deleteHeader(headers, /^access-control-(allow-origin|allow-headers|allow-methods)$/i)
         headers['Access-Control-Allow-Origin'] = [origin] // this hop's Origin: open.spotify.com, or "null" after a redirect
         headers['Access-Control-Allow-Headers'] = ['*, authorization'] // '*' doesn't cover Authorization
@@ -108,10 +98,36 @@ function runner(ext) {
   return `${ext.code}\n;void 0`
 }
 
+// Scripts also look for Spicetify's class names, so document.querySelector('.main-nowPlayingBar-container') and the like go
+// through the same translation as theme CSS. Selectors without such a name (all of Spotify's own) are passed on untouched.
+const classNames = () => `(() => {
+  const module = {}
+  ${read('spicetify-css.js')}
+  use(${JSON.stringify(store.classMap())})
+  const seen = new Map()
+  const tr = s => {
+    if (typeof s !== 'string' || !s.includes('-') || !s.includes('.')) return s
+    if (!seen.has(s)) {
+      if (seen.size > 2000) seen.clear()
+      seen.set(s, readable(s) ? selector(s) : s)
+    }
+    return seen.get(s)
+  }
+  for (const [proto, methods] of [[Document.prototype, ['querySelector', 'querySelectorAll']], [DocumentFragment.prototype, ['querySelector', 'querySelectorAll']], [Element.prototype, ['querySelector', 'querySelectorAll', 'closest', 'matches']]]) {
+    for (const m of methods) {
+      const orig = proto[m]
+      proto[m] = function (s) { return orig.call(this, tr(s)) }
+    }
+  }
+})()`
+
 async function injectInto(wc, exts) {
   if (!exts.length || wc.isDestroyed()) return
   if (!(await wc.executeJavaScript('!!window.__spictfyBoot'))) {
+    await wc.executeJavaScript(classNames() + '\n;void 0')
     await wc.executeJavaScript(read('vendor', 'spicetifyWrapper.js') + '\n;void 0')
+    const { name, scheme } = store.state().theme || {}
+    await wc.executeJavaScript(`window.__spicytopTheme = ${JSON.stringify({ name, scheme })}\n;void 0`)
     await wc.executeJavaScript(read('ext', 'bootstrap.js') + '\n;void 0')
   }
   const ready = await wc.executeJavaScript(

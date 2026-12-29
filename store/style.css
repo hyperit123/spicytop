@@ -25,6 +25,8 @@ header { flex-wrap: wrap; gap: 10px 16px; }
 #q { margin-left: auto; width: 260px; background: var(--elevated); border: 1px solid var(--border); border-radius: 16px; color: inherit; padding: 6px 12px; font: inherit; }
 #active { padding: 10px 20px; background: var(--main); border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 12px; min-height: 46px; }
 #active .none { color: var(--muted); }
+#active .btn { flex: none; white-space: nowrap; }
+#active .none { flex: 0 1 auto; }
 #active select { background: var(--elevated); color: inherit; border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; font: inherit; }
 #msg { margin: 0; padding: 0 20px; min-height: 0; }
 #msg:not(:empty) { padding: 10px 20px; background: color-mix(in srgb, #e5484d 14%, var(--main)); color: color-mix(in srgb, #e5484d 40%, var(--text)); }

@@ -106,12 +106,13 @@ a:not([data-encore-id], .button-styled-link),#global-nav-bar button:is([data-tes
 body,[data-testid="root"],#main-view,main{color:var(--text-subdued)}
 #main-view{--sort-box-text-color:${p.subtext}}
 [data-testid="internal-track-link"] .encore-internal-color-text-base,.playlistRecommenderContainer>div{color:var(--text-base)}
-:is([data-testid="npv-artist-bio-button"],:has(>[data-testid="npv-artist-bio-button"])) h2,a>[style*="background-color"]{color:#fff}
+:is([data-testid="npv-artist-bio-button"],:has(>[data-testid="npv-artist-bio-button"])):not(:has([data-testid="npv-artist-bio-avatar"])) h2,a>[style*="background-color"]{color:#fff}
 #Desktop_PanelContainer_Id>div::after{box-shadow:0 0 0 8px ${p.frame}}
 [data-testid="progress-bar"]{--fg-color:${p.text};--is-active-fg-color:${p.accent};--mg-color:${alpha(p.text, 0.45)};--bg-color:${alpha(p.text, 0.25)}}
 [style*="background-color"]:has(~[data-testid="home-page"]){background-image:linear-gradient(${alpha(p.main, p.light ? 0.88 : 0.6)},${p.main})}
 :has(>div>[data-testid="carousel-previous-button"])::before{background-image:linear-gradient(90deg,${alpha(p.main, 0.7)},${alpha(p.main, 0)})}
 :has(>div>[data-testid="carousel-next-button"])::after{background-image:linear-gradient(-90deg,${alpha(p.main, 0.7)},${alpha(p.main, 0)})}
+${p.light ? '[data-testid="entity-header"] [data-encore-id="text"]{text-shadow:0 0 16px rgba(0,0,0,.5)}' : '' /* white titles, also where a theme drops the cover behind them */}
 `
 }
 
