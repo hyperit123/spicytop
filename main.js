@@ -9,8 +9,11 @@ const extHost = require('./ext-host')
 const lyrics = require('./lyrics')
 const playback = require('./playback')
 const spicetifyCss = require('./spicetify-css')
+const pageCss = require('./page-css')
 const updater = require('./updater')
 const login = require('./login')
+const blocker = require('./blocker')
+const privacy = require('./privacy')
 
 const SPOTIFY = 'https://open.spotify.com'
 const isMac = process.platform === 'darwin'
@@ -78,11 +81,6 @@ function matchTitleBar() {
   if (!isMac) nativeTheme.themeSource = store.activePalette()?.light ? 'light' : 'dark'
 }
 
-// spotify-preload.js already makes Spotify leave out its "get the app" buttons; the links are here in case that stops working.
-// The empty box is room for window buttons that we don't have (Windows only).
-const ownCss = `#global-nav-bar a[href="/download"], a[role="menuitem"][href*="spotify.com/download"],
-#global-nav-bar > :last-child > div:last-child:empty { display: none !important; }`
-
 // (Re)inject the themes folder + whatever the store has switched on, without reloading the page
 async function applyCss() {
   if (!mainWin || mainWin.isDestroyed()) return
@@ -91,22 +89,13 @@ async function applyCss() {
   if (!onSpotify()) return // status.html, or the login page: themes and extensions have no business near a password
   for (const key of cssKeys) await wc.removeInsertedCSS(key).catch(() => {})
   cssKeys = []
-  const lyricsCss = fs.readFileSync(path.join(__dirname, 'lyrics.css'), 'utf8') // built-in lyrics view
-  const own = store.activeCss()
-  const sheets = [store.baseCss(), ownCss, lyricsCss, spicetifyCss.compat(own), ...[...loadThemes(), ...own].map(spicetifyCss.translate)].filter(Boolean)
+  const lyrics = fs.readFileSync(path.join(__dirname, 'lyrics.css'), 'utf8') // built-in lyrics view
+  const sheets = pageCss.sheets({ ...store.activeCss(), files: loadThemes(), lyrics, blocker: blocker.view().on })
   // insertCSS ranks below the page's own stylesheets, so on equal specificity Spotify beats the theme. Spicetify themes
   // expect to load last, hence the same CSS again as adopted stylesheets, which rank above them.
   // insertCSS stays for @import, which adopted stylesheets ignore.
   for (const css of sheets) cssKeys.push(await wc.insertCSS(css))
-  await wc.executeJavaScript(`(() => {
-    const mine = window.__spicytopSheets || []
-    const next = ${JSON.stringify(sheets)}.map(css => { const s = new CSSStyleSheet(); s.replaceSync(css); return s })
-    document.adoptedStyleSheets = [...document.adoptedStyleSheets.filter(s => !mine.includes(s)), ...next]
-    window.__spicytopSheets = next
-    // Chromium can keep the last theme's shadows on the player buttons until they're drawn again
-    const bar = document.querySelector('[data-testid="now-playing-bar"]')
-    if (bar) { bar.style.display = 'none'; void bar.offsetHeight; bar.style.display = '' }
-  })()`).catch(e => console.error('[spicytop] theme order:', e.message))
+  await wc.executeJavaScript(`(${pageCss.adopt})(${JSON.stringify(sheets)})`).catch(e => console.error('[spicytop] theme order:', e.message))
 }
 
 function createWindow() {
@@ -139,6 +128,7 @@ function createWindow() {
     win.setTitle(!t || /^(spotify|spicytop)\b/i.test(t) ? 'spicytop' : `spicytop — ${t}`)
   })
   login.guard(win)
+  privacy.guard(win)
   win.on('closed', () => { mainWin = null })
   return win
 }
@@ -183,6 +173,7 @@ function buildMenu() {
         { type: 'separator' },
         updateItem(),
         { label: 'Troubleshooting info…', click: () => mainWin && playback.showReport(mainWin) },
+        { label: 'Licences', click: () => shell.openPath(app.isPackaged ? path.join(process.resourcesPath, 'licenses') : path.join(__dirname, 'THIRD-PARTY.md')) },
         { type: 'separator' },
         { role: 'quit' }
       ]
@@ -210,6 +201,8 @@ app.whenReady().then(async () => {
   store.refreshClassMap().then(fresh => { if (fresh) { spicetifyCss.use(store.classMap()); return applyCss() } }).catch(() => {}) // offline: the last one works
   if (isMac && app.dock) app.dock.setIcon(path.join(__dirname, 'assets', 'icon.png')) // fire icon in the Dock under `npm start` too
   console.log('themes:', themeDir())
+  privacy.setup()
+  blocker.setup()
   extHost.setup(() => mainWin)
   lyrics.setup(() => mainWin)
   playback.setup(() => mainWin)

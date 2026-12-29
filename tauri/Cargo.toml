@@ -1,0 +1,44 @@
+[package]
+name = "spicytop-rust"
+version = "0.0.1"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[features]
+# For scripts/smoke-rust.js: runs JavaScript from stdin in the app's pages. Never in a build for people.
+smoke = []
+
+[build-dependencies]
+tauri-build = "2.8.1"
+
+[dependencies]
+base64 = "0.22"
+gethostname = "1.1"
+regex = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
+tauri = { version = "2.13.1", features = ["unstable"] }
+tauri-plugin-dialog = "2.9"
+tauri-plugin-opener = "2.7"
+tauri-plugin-single-instance = "2.5"
+tauri-plugin-window-state = "2.5"
+ureq = { version = "3", default-features = false, features = ["native-tls-no-default", "gzip"] }
+
+# the same versions as Tauri's own
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows = "0.62"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSResponder", "NSView", "NSWindow"] }
+objc2-foundation = "0.3"
+objc2-web-kit = { version = "0.3", default-features = false, features = ["std", "block2", "WKContentRuleList", "WKContentRuleListStore", "WKUserContentController"] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

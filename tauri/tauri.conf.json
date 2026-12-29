@@ -1,0 +1,27 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "spicytop-rust",
+  "version": "../package.json",
+  "identifier": "app.spicytop.rust",
+  "build": { "frontendDist": ["../store", "../status.html"] },
+  "app": {
+    "windows": [],
+    "security": { "csp": null, "capabilities": ["spotify", "store"] }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis", "app", "dmg"],
+    "category": "Music",
+    "shortDescription": "Spotify with themes, extensions and synced lyrics",
+    "publisher": "spicytop",
+    "icon": ["../assets/linux/32x32.png", "../assets/linux/128x128.png", "../assets/linux/256x256.png", "../assets/linux/512x512.png", "../assets/icon.ico"],
+    "resources": {
+      "../LICENSE": "licenses/LICENSE",
+      "../THIRD-PARTY.md": "licenses/THIRD-PARTY.md",
+      "../vendor/LICENSE-rustify.txt": "licenses/LICENSE-rustify.txt",
+      "../vendor/LICENSE-spicetify.txt": "licenses/LICENSE-spicetify.txt",
+      "licenses-rust.txt": "licenses/LICENSES-rust.txt"
+    },
+    "macOS": { "signingIdentity": "-" }
+  }
+}

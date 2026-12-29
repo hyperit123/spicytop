@@ -26,5 +26,7 @@ contextBridge.exposeInMainWorld('spictfy', {
   installUpdate: call('app:installUpdate'),
   setAutoUpdate: call('app:setAutoUpdate'),
   openReleases: call('app:openReleases'),
+  blocker: call('app:blocker'),
+  setBlocker: call('app:setBlocker'),
   onUpdate: fn => ipcRenderer.on('app:update', (e, state) => fn(state))
 })

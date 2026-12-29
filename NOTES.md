@@ -58,6 +58,40 @@
 - `--no-login` shows the web player without an account, for `scripts/smoke.js`.
 - Not tested: a real login and logout from start to finish (needs someone's password).
 
+## Ads, trackers and privacy (2026-12-29)
+- uBlock Origin Lite itself doesn't run in Electron 45: its service worker stops at the missing `chrome.commands`, and there is no `declarativeNetRequest`
+  either, so it loads but blocks nothing. `blocker-rules.js` applies its rule files instead, `blocker.js` connects that to `webRequest.onBeforeRequest`.
+- Only one `onBeforeRequest` listener can exist per session. Anything else that needs it has to go through `blocker.js`.
+- Left out: rules that change headers or remove tracking parameters, and hiding elements.
+- Audio ads load as `media` and songs through `fetch`, and the lists rely on that difference. If Spotify ever plays songs as plain `media`, they turn into
+  a second of silence: switch the blocker off to check. `npm run test-blocker` has the addresses that must get through; add new ones there.
+- `redirectURL` can't be a `data:` address; a custom scheme works, with `bypassCSP` because of Spotify's own policy.
+- Not tested: a real ad on a Spotify Free account.
+- Electron grants every permission by default. `privacy.js` allows only what playback, full screen and copying need.
+
+## Rust app (`tauri/`, 2026-12-29)
+- Why: smaller, and WebView2 already has a playback signature. Linux stays on Electron because WebKitGTK has no DRM.
+- Both apps share the page code: `page-css.js`, `theme-bridge.js`, `ext/`, `store/`, the preload scripts. `tauri/src/page.rs` bundles them with a small `require`.
+  A change there needs both tests: `npm run smoke` and `scripts/smoke-rust.js`.
+- Spotify's security policy refuses Tauri's `ipc:` addresses. The page's `fetch` turns them down at once, so Tauri goes back to `postMessage`.
+- What a page may ask for is in `tauri/capabilities/`: Spotify's page gets `page`, the store gets `store`, the login page nothing.
+- Windows: uBlock Origin Lite is loaded as a real extension. While a Spicetify extension is on, Spotify's security policy is off (`Page.setBypassCSP`).
+- macOS: `scripts/webkit-rules.js` turns the lists into rules for WebKit's own filtering (`WKContentRuleList`). About 114,000; the limit is 150,000.
+  Reading them in takes a few seconds, once per version. WebKit can block but not replace, so the page puts the silence in place of audio ads
+  (`audioAds` in `tauri/src/page/spotify.js`). Checked with WebKitGTK, which has the same engine: `scripts/test-blocker.js`'s addresses all come out right.
+- macOS: the security policy can't be switched off.
+- macOS: the page's view also lies under the title bar, and macOS moves its content down. Tauri's `set_bounds` doesn't know that, so `webkit::place`
+  places the store. Look at the screenshot in the Actions log too: a check that measures from the same wrong spot agrees with it.
+- Windows: never disable, enable or load uBlock Origin Lite while a page is open. Once Chromium has put its background part to sleep (30 seconds),
+  disabling it stopped all of Spotify's requests for good. So the switch uses uBlock's own "no filtering" setting, through a hidden page of its own. That only counts for pages opened
+  after it, so an extra rule lets everything through until the app closes.
+- To check the Mac code on Linux: `cargo check --target x86_64-apple-darwin`, with `CC_x86_64_apple_darwin` set to a script that only creates the output file.
+- WebKitGTK shows its own error page when a load fails, and the webview then gives the address that failed. Ask the page (`location`) instead.
+- It uses the Electron app's data folder, so themes and extensions carry over. It is called `spicytop-rust` until it replaces the Electron builds.
+- Don't put its installers in a release under names ending in `-win-x64.exe` and so on: the Electron app's updater would install them.
+- On a Mac, Tauri's icon list only takes sizes that exist in an `.icns`: no 1024 px PNG at normal scale.
+- Not tested: a real login and a real song.
+
 ## Open bugs
 
 ### Audio cuts out / songs skip: CAUSE FOUND (2026-12-23, macOS)

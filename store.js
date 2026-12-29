@@ -5,7 +5,7 @@
 const { app, net } = require('electron')
 const fs = require('fs')
 const path = require('path')
-const { palette, fillScheme, bridgeCss } = require('./theme-bridge')
+const { palette } = require('./theme-bridge')
 
 const UA = 'spicytop'
 const RAW = 'https://raw.githubusercontent.com'
@@ -201,19 +201,6 @@ function parseIni(data) {
     if (kv && section && !line.includes('xrdb')) out[section][kv[1]] = kv[2].split(';')[0].trim()
   }
   return out
-}
-
-// Spicetify themes read colours from --spice-* vars generated from color.ini
-function schemeVars(scheme) {
-  let css = ':root{'
-  for (const [k, v] of Object.entries(scheme || {})) {
-    const hex = v.replace(/^#/, '')
-    if (!/^[\w-]+$/.test(k) || !/^([0-9a-f]{3}|[0-9a-f]{6})$/i.test(hex)) continue
-    const full = hex.length === 3 ? hex.replace(/./g, '$&$&') : hex
-    const rgb = [0, 2, 4].map(i => parseInt(full.slice(i, i + 2), 16)).join(',')
-    css += `--spice-${k}:#${hex};--spice-rgb-${k}:${rgb};`
-  }
-  return css + '}\n'
 }
 
 function toCdn(u) {
@@ -461,28 +448,20 @@ function activeScheme() {
   try { return JSON.parse(fs.readFileSync(file('schemes.json'), 'utf8'))[s.theme.scheme] || null } catch { return null }
 }
 const activePalette = () => palette(activeScheme())
-// Goes in before any theme or snippet, so they can all override it
-const baseCss = () => bridgeCss(activePalette())
 
+// The input for page-css.js
 function activeCss() {
-  const out = []
   const s = readState()
+  let theme = null
   if (s.theme) {
-    try {
-      const css = fs.readFileSync(file('theme.css'), 'utf8')
-      out.push(schemeVars(fillScheme(activeScheme())) + css)
-    } catch (e) {
-      console.error('store theme unreadable:', e.message)
-    }
+    try { theme = fs.readFileSync(file('theme.css'), 'utf8') } catch (e) { console.error('store theme unreadable:', e.message) }
   }
-  for (const sn of Object.values(s.snippets)) out.push(`/* ${String(sn.title).replace(/\*\//g, '')} */\n${sn.code}`)
-  for (const c of Object.values(s.custom)) if (c.enabled) out.push(`/* custom: ${String(c.title).replace(/\*\//g, '')} */\n${c.code}`)
-  return out
+  return { scheme: activeScheme(), theme, snippets: [...Object.values(s.snippets), ...Object.values(s.custom).filter(c => c.enabled)] }
 }
 
 module.exports = {
   isPrivateHost, classMap, refreshClassMap, setThemeScripts,
-  state, fetchThemes, fetchSnippets, installTheme, removeTheme, setScheme, setSnippet, repoUrl, activeCss, baseCss, activePalette,
+  state, fetchThemes, fetchSnippets, installTheme, removeTheme, setScheme, setSnippet, repoUrl, activeCss, activePalette,
   saveCustom, setCustomEnabled, deleteCustom,
   fetchExtensions, installExtension, removeExtension, setExtension, activeExtensions, hasEnabledExtensions
 }

@@ -10,6 +10,8 @@
   "desktopName": "spicytop.desktop",
   "scripts": {
     "start": "electron .",
+    "postinstall": "node scripts/fetch-ublock.js",
+    "test-blocker": "node scripts/test-blocker.js",
     "vmp-sign": "node scripts/vmp.js",
     "dist": "electron-builder",
     "dist:win": "electron-builder --win",

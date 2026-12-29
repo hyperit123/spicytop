@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "store",
+  "description": "The store page, which comes with the app",
+  "webviews": ["store"],
+  "permissions": ["allow-store"]
+}

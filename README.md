@@ -25,6 +25,8 @@ Download from [Releases](https://github.com/hyperit123/spicytop/releases). This 
 - **Something not working?** Menu → spicytop → **Troubleshooting info…** shows whether Widevine and the playback signature are in order.
   On Windows and Linux, press Alt to show the menu.
 
+**In the works:** a much smaller version in Rust for Windows and macOS, see [tauri/](tauri/README.md).
+
 ## Playback signature (why songs skip)
 
 Spotify only sends songs to a player whose program file carries a production Widevine (VMP) signature. Without it, its licence
@@ -84,6 +86,10 @@ Playback uses Widevine through [castlabs Electron](https://github.com/castlabs/e
 - Themes: `.css` files in the themes folder (menu → spicytop → Open themes folder). Ctrl+R (⌘R on macOS) reloads.
 - Logged out, spicytop opens on Spotify's login page instead of the web player's preview. Themes and extensions stay off that page.
 - Spotify's "Install App", "Download" and "Open in Desktop app" buttons are gone, and the top bar has back and forward buttons.
+- **Ads and trackers** are blocked with [uBlock Origin Lite](https://github.com/uBlockOrigin/uBOL-home)'s filter lists, on Spotify Free and Premium. Audio ads become a second of silence.
+  Spotify can change how it serves ads at any time, so some may get through. The switch is at the bottom of the store: turn it off if something stops loading or playing.
+  Blocking ads is against Spotify's terms, and Spotify can act against accounts that do it.
+- **Privacy:** spicytop collects nothing itself. Pages don't get the camera, microphone, location or notifications, and links to other sites open in your normal browser.
 - Store: the bag button in the top bar (next to Home), Ctrl+Shift+S (⇧⌘S on macOS), or `npm start -- --store` opens it over Spotify's centre area (the library, top bar, Now Playing panel and player stay usable); Esc or the X closes it. It browses the Spicetify Marketplace catalog. Themes (one active at a time, with colour scheme picker) and CSS snippets apply live. State is kept in `store/` under the app's userData folder, separate from your themes folder.
   - **Custom CSS** tab: write your own snippets, switch them on/off, edit, delete.
   - The active colour scheme also colours the parts a theme's own CSS misses (top bar, buttons, text, player bar), the store and the lyrics view.
@@ -102,5 +108,6 @@ Playback uses Widevine through [castlabs Electron](https://github.com/castlabs/e
 
 spicytop is MIT licensed, see [LICENSE](LICENSE). `vendor/spicetifyWrapper.js` is Spicetify's code under the
 LGPL-2.1 ([vendor/LICENSE-spicetify.txt](vendor/LICENSE-spicetify.txt), source and changes in [vendor/README.md](vendor/README.md)).
+The ad and tracker lists are uBlock Origin Lite's (GPL-3.0), and some ideas and code come from Rustify (MIT). [THIRD-PARTY.md](THIRD-PARTY.md) lists everything.
 Themes, snippets, extensions and lyrics are downloaded at runtime and stay under their own authors' terms.
 Not affiliated with or endorsed by Spotify.

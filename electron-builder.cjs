@@ -2,6 +2,8 @@
 // Installers for every desktop OS: `npm run dist` for this one, `npm run dist:all` for all of them. Output: release/
 // Windows and macOS builds must be VMP-signed (scripts/vmp.js), or Spotify refuses to play. The signature covers the
 // finished executable, so the order matters: before code signing on macOS, after the icon/name edit on Windows.
+const fs = require('fs')
+const path = require('path')
 const { version } = require('electron/package.json')
 const { sign } = require('./scripts/vmp')
 
@@ -10,6 +12,8 @@ const vmp = platform => ctx => {
   if (process.env.SPICYTOP_UNSIGNED) return console.warn('\n*** SPICYTOP_UNSIGNED is set: this build will NOT play songs ***\n')
   sign(ctx.appOutDir, ctx.packager.appInfo.productFilename)
 }
+
+if (!fs.existsSync(path.join(__dirname, 'vendor', 'ublock', 'SOURCE.txt'))) throw new Error('uBlock Origin Lite is missing: run "node scripts/fetch-ublock.js" first')
 
 module.exports = {
   appId: 'app.spicytop', // main.js uses the same id for the Windows taskbar and media controls
@@ -24,6 +28,12 @@ module.exports = {
   files: [
     '*.js', '*.css', '*.html',
     'ext/**', 'store/**', 'themes/**', 'vendor/**', 'assets/icon.png', 'assets/icon.ico', 'LICENSE'
+  ],
+  // Every licence as a readable file next to the app (menu: Licences)
+  extraResources: [
+    { from: '.', to: 'licenses', filter: ['LICENSE', 'THIRD-PARTY.md'] },
+    { from: 'vendor', to: 'licenses', filter: ['LICENSE-*.txt'] },
+    { from: 'vendor/ublock', to: 'licenses/ublock', filter: ['LICENSE.txt', 'SOURCE.txt'] }
   ],
   artifactName: '${productName}-${version}-${os}-${arch}.${ext}',
   afterPack: vmp('darwin'),
