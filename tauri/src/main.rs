@@ -680,7 +680,8 @@ fn setup(app: &AppHandle) -> Res<()> {
         if has_arg("--store") {
             let _ = open_store(&app);
         }
-        if app.state::<App>().store.refresh_class_map().unwrap_or(false) {
+        let store = &app.state::<App>().store;
+        if store.refresh_class_map().unwrap_or(false) | store.refresh_imports().unwrap_or(false) {
             emit(&app, "main", "css:changed", Value::Null);
         }
     });

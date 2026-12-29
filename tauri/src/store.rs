@@ -4,7 +4,7 @@ use crate::net::{self, Opts, Res, MAX_BYTES};
 use regex::Regex;
 use serde_json::{json, Map, Value};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
     fs,
     path::PathBuf,
     sync::{
@@ -37,6 +37,8 @@ re!(INI_SECTION, r"^\s*\[\s*([^\]]*?)\s*\]\s*$");
 re!(INI_LINE, r"^\s*([^=]+?)\s*=\s*(.*?)\s*$");
 re!(CSS_URL, r#"(?i)url\(\s*(?:"([^'")]+)"|'([^'")]+)'|([^'")]+))\s*\)"#);
 re!(CSS_IMPORT, r#"(?i)@import\s+(?:"([^'"]+)"|'([^'"]+)')"#);
+re!(CSS_COMMENT, r"(?s)/\*.*?\*/");
+re!(CSS_FILE, r#"(?i)@import\s+(?:url\(\s*["']?(https://[^"')?#]+\.css)["']?\s*\)|["'](https://[^"'?#]+\.css)["'])\s*;"#);
 re!(LEFT_ALONE, r"(?i)^(data:|https?:|#|//)");
 re!(RAW_FILE, r"^https://raw\.githubusercontent\.com/([^/]+)/([^/]+)/([^/]+)/(.+)$");
 re!(MODULE, r#"(?m)^\s*(import\s+[\w{*"']|export\s)"#);
@@ -124,6 +126,26 @@ fn parse_ini(data: &str) -> Map<String, Value> {
         }
     }
     out
+}
+
+/// Some themes are one line that loads the real CSS from elsewhere. It has to be adapted to the web player like any other CSS
+/// (spicetify-css.js), so it's fetched here: when a theme is installed, and again once a day, because their authors count on that.
+fn imports_of(css: &str) -> Vec<String> {
+    CSS_FILE.captures_iter(&CSS_COMMENT.replace_all(css, "")).filter_map(|c| Some(c.iter().skip(1).flatten().next()?.as_str().to_string())).collect()
+}
+fn fetch_imports(css: &str, old: &Map<String, Value>) -> Map<String, Value> {
+    let mut files = Map::new();
+    let mut queue: VecDeque<String> = imports_of(css).into();
+    while let Some(url) = queue.pop_front().filter(|_| files.len() < 20) {
+        if files.contains_key(&url) {
+            continue;
+        }
+        let got = net::text(&url, Opts { any_host: true, ..Default::default() }).map(|t| absolutize_urls(&t, &url));
+        let Some(got) = got.ok().or_else(|| old.get(&url)?.as_str().map(String::from)) else { continue };
+        queue.extend(imports_of(&got));
+        files.insert(url, got.into());
+    }
+    files
 }
 
 /// Makes relative url() and @import paths absolute, served from jsDelivr so their types are right
@@ -214,7 +236,7 @@ impl Store {
         let mut snippets: Vec<Value> = s["snippets"].as_object().into_iter().flat_map(|m| m.values().cloned()).collect();
         snippets.extend(s["custom"].as_object().into_iter().flat_map(|m| m.values().filter(|c| c["enabled"] == true).cloned()));
         let theme = if s["theme"].is_null() { None } else { self.read("theme.css") };
-        json!({ "scheme": self.active_scheme(&s), "theme": theme, "snippets": snippets })
+        json!({ "scheme": self.active_scheme(&s), "theme": theme, "imports": self.imports(), "snippets": snippets })
     }
 
     // ---------- catalogue ----------
@@ -267,9 +289,11 @@ impl Store {
             Err(e) if !schemes.is_empty() && e.to_string().starts_with("HTTP 404") => String::new(), // only colours, like Spicetify's own "Default"
             Err(e) => return Err(e),
         };
+        let imports = fetch_imports(&css, &Map::new());
         let chosen = if schemes.contains_key(scheme) { Some(scheme) } else { schemes.keys().next().map(String::as_str) };
         self.change(|s| {
             self.write("theme.css", &css)?;
+            self.write("theme-imports.json", &Value::Object(imports).to_string())?;
             self.write("schemes.json", &Value::Object(schemes.clone()).to_string())?;
             self.drop_theme_scripts();
             let i = &item.public;
@@ -280,7 +304,7 @@ impl Store {
     pub fn remove_theme(&self) -> Res<Value> {
         self.change(|s| {
             s["theme"] = Value::Null;
-            for f in ["theme.css", "schemes.json"] {
+            for f in ["theme.css", "theme-imports.json", "schemes.json"] {
                 let _ = fs::remove_file(self.dir.join(f));
             }
             self.drop_theme_scripts();
@@ -345,6 +369,26 @@ impl Store {
         }
         self.write("css-map.json", &t)?;
         Ok(true)
+    }
+
+    fn imports(&self) -> Map<String, Value> {
+        self.read("theme-imports.json").and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+    }
+    /// Once a day, looks for a new version of the CSS that the theme loads. Is there one?
+    pub fn refresh_imports(&self) -> Res<bool> {
+        let changed = fs::metadata(self.dir.join("theme-imports.json")).and_then(|m| m.modified());
+        let theme = self.css()["theme"].as_str().unwrap_or("").to_string();
+        if imports_of(&theme).is_empty() || changed.is_ok_and(|t| t.elapsed().unwrap_or_default() < DAY) {
+            return Ok(false);
+        }
+        let old = self.imports();
+        let new = fetch_imports(&theme, &old);
+        let _one = self.files.lock().unwrap();
+        if new.is_empty() || self.read("theme.css").as_deref() != Some(&theme) {
+            return Ok(false); // offline, or another theme meanwhile
+        }
+        self.write("theme-imports.json", &Value::Object(new.clone()).to_string())?;
+        Ok(new != old)
     }
 
     // ---------- snippets ----------
@@ -531,6 +575,12 @@ mod tests {
             absolutize_urls(css, base),
             r##"@import "https://cdn.jsdelivr.net/gh/me/theme@main/src/x.css"; a{b:url("https://cdn.jsdelivr.net/gh/me/theme@main/a.png")} c{d:url('data:x')} e{f:url("https://x.y/z")} g{h:url(#i)} @import url("https://cdn.jsdelivr.net/gh/me/theme@main/src/fonts/f.css");"##
         );
+    }
+
+    #[test]
+    fn css_imports() {
+        let css = "/* @import 'https://a.b/no.css'; */ @import url(\"https://a.b/c.css\"); @import 'https://a.b/d.css'; @import url(https://fonts.googleapis.com/css2?family=A);";
+        assert_eq!(imports_of(css), ["https://a.b/c.css", "https://a.b/d.css"]);
     }
 
     #[test]

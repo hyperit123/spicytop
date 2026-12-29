@@ -219,6 +219,39 @@ function absolutizeUrls(css, base) {
     .replace(/@import\s+(['"])([^'"]+)\1/gi, (m, q, p) => { const r = fix(p); return r ? `@import "${r}"` : m })
 }
 
+// Some themes are one line that loads the real CSS from elsewhere (Hazy). It has to be adapted to the web player like any other CSS
+// (spicetify-css.js), so fetch it here: when a theme is installed, and again once a day, because their authors count on that.
+const importsOf = css => [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/@import\s+(?:url\(\s*["']?([^"')]+)["']?\s*\)|["']([^"']+)["'])\s*;/gi)]
+  .map(m => m[1] || m[2]).filter(u => /^https:\/\/[^?#]+\.css$/i.test(u))
+async function fetchImports(css) {
+  const old = readImports()
+  const files = {}
+  const queue = importsOf(css)
+  while (queue.length && Object.keys(files).length < 20) {
+    const url = queue.shift()
+    if (Object.hasOwn(files, url)) continue
+    const got = await text(url, { anyHost: true }).then(t => absolutizeUrls(t, url), () => old[url]) // offline: keep the last one
+    if (got == null) continue
+    files[url] = got
+    queue.push(...importsOf(got))
+  }
+  return files
+}
+function readImports() {
+  try { return JSON.parse(fs.readFileSync(file('theme-imports.json'), 'utf8')) } catch { return {} }
+}
+// Is there anything new?
+async function refreshImports() {
+  const css = activeCss().theme
+  const f = file('theme-imports.json')
+  if (!css || !importsOf(css).length || (fs.existsSync(f) && Date.now() - fs.statSync(f).mtimeMs < 24 * 60 * 60 * 1000)) return false
+  const files = await fetchImports(css)
+  if (activeCss().theme !== css) return false // another theme meanwhile
+  const before = JSON.stringify(readImports()), now = JSON.stringify(files)
+  if (Object.keys(files).length) fs.writeFileSync(f, now)
+  return now !== before
+}
+
 async function installTheme(id, scheme) {
   const item = themeIndex.get(String(id))
   if (!item) throw new Error('Theme not in the current list. Reload the store and try again.')
@@ -232,8 +265,10 @@ async function installTheme(id, scheme) {
     throw e
   })
   const chosen = scheme && schemes[scheme] ? scheme : names[0] || null
+  const imports = await fetchImports(css)
   fs.mkdirSync(storeDir(), { recursive: true })
   fs.writeFileSync(file('theme.css'), css)
+  fs.writeFileSync(file('theme-imports.json'), JSON.stringify(imports))
   fs.writeFileSync(file('schemes.json'), JSON.stringify(schemes))
   const s = readState()
   dropThemeScripts()
@@ -246,7 +281,7 @@ function removeTheme() {
   const s = readState()
   s.theme = null
   writeState(s)
-  for (const f of ['theme.css', 'schemes.json']) fs.rmSync(file(f), { force: true })
+  for (const f of ['theme.css', 'theme-imports.json', 'schemes.json']) fs.rmSync(file(f), { force: true })
   dropThemeScripts()
   return state()
 }
@@ -456,11 +491,11 @@ function activeCss() {
   if (s.theme) {
     try { theme = fs.readFileSync(file('theme.css'), 'utf8') } catch (e) { console.error('store theme unreadable:', e.message) }
   }
-  return { scheme: activeScheme(), theme, snippets: [...Object.values(s.snippets), ...Object.values(s.custom).filter(c => c.enabled)] }
+  return { scheme: activeScheme(), theme, imports: theme ? readImports() : {}, snippets: [...Object.values(s.snippets), ...Object.values(s.custom).filter(c => c.enabled)] }
 }
 
 module.exports = {
-  isPrivateHost, classMap, refreshClassMap, setThemeScripts,
+  isPrivateHost, classMap, refreshClassMap, refreshImports, setThemeScripts,
   state, fetchThemes, fetchSnippets, installTheme, removeTheme, setScheme, setSnippet, repoUrl, activeCss, activePalette,
   saveCustom, setCustomEnabled, deleteCustom,
   fetchExtensions, installExtension, removeExtension, setExtension, activeExtensions, hasEnabledExtensions

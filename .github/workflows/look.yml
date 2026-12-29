@@ -1,0 +1,17 @@
+name: Look
+on: { push: { branches: ['claude/**'], paths: ['.github/workflows/look.yml', 'scripts/look.js'] } }
+permissions: { contents: read }
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy: { fail-fast: false, matrix: { v: [old, new], set: ['Hazy+script Hazy Cleanest Essential', 'RevertX2 "Apple Music Liquid Glass" Retroblur termspot SGlass', 'Galaxy Throwback Dribbblish\ Dynamic LiquidMusic Comfy\ \(Beta\)'] } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci && sudo apt-get update -qq && sudo apt-get install -y xvfb
+      - if: matrix.v == 'old'
+        run: git checkout b5e9dc3 -- spicetify-css.js page-css.js store.js main.js
+      - run: xvfb-run -a -s "-screen 0 1400x900x24" node scripts/look.js ${{ matrix.v }} ${{ matrix.set }}

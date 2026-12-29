@@ -199,6 +199,7 @@ if (!isMac) {
 app.whenReady().then(async () => {
   spicetifyCss.use(store.classMap())
   store.refreshClassMap().then(fresh => { if (fresh) { spicetifyCss.use(store.classMap()); return applyCss() } }).catch(() => {}) // offline: the last one works
+  store.refreshImports().then(fresh => fresh && applyCss()).catch(() => {})
   if (isMac && app.dock) app.dock.setIcon(path.join(__dirname, 'assets', 'icon.png')) // fire icon in the Dock under `npm start` too
   console.log('themes:', themeDir())
   privacy.setup()
