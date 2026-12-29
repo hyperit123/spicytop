@@ -64,8 +64,10 @@ const main = (js, ms) => run('main', js, ms)
 const store = (js, ms) => run('store', js, ms)
 const url = () => raw('main', 'JSON.stringify(location.href)')
 const spotifyOpen = () => until(async () => (await url()).startsWith('https://open.spotify.com/') && main('document.readyState === "complete" && !!document.querySelector("main")'), 45000)
-const key = letter => `void dispatchEvent(new KeyboardEvent('keydown', { key: '${letter.toUpperCase()}', code: 'Key${letter.toUpperCase()}', ctrlKey: true, shiftKey: true }))`
 const ask = (name, ...args) => `__TAURI_INTERNALS__.invoke('page', ${JSON.stringify({ name, args })})`
+// macOS handles the shortcuts in its menu bar, which a page can't press: ask for the same thing there
+const key = letter => process.platform === 'darwin' ? `void ${ask({ s: 'store:toggle', l: 'lyrics:toggle' }[letter])}`
+  : `void dispatchEvent(new KeyboardEvent('keydown', { key: '${letter.toUpperCase()}', code: 'Key${letter.toUpperCase()}', ctrlKey: true, shiftKey: true }))`
 const colour = "getComputedStyle(document.documentElement).getPropertyValue('--spice-main').trim()"
 
 // A stand-in for an extension: does the Spicetify API work, and can it reach a site that doesn't allow Spotify?
