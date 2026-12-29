@@ -69,6 +69,20 @@
 - Not tested: a real ad on a Spotify Free account.
 - Electron grants every permission by default. `privacy.js` allows only what playback, full screen and copying need.
 
+## Rust app (`tauri/`, 2026-12-29)
+- Why: smaller, and WebView2 already has a playback signature. Linux stays on Electron because WebKitGTK has no DRM.
+- Both apps share the page code: `page-css.js`, `theme-bridge.js`, `ext/`, `store/`, the preload scripts. `tauri/src/page.rs` bundles them with a small `require`.
+  A change there needs both tests: `npm run smoke` and `scripts/smoke-rust.js`.
+- Spotify's security policy refuses Tauri's `ipc:` addresses. The page's `fetch` turns them down at once, so Tauri goes back to `postMessage`.
+- What a page may ask for is in `tauri/capabilities/`: Spotify's page gets `page`, the store gets `store`, the login page nothing.
+- Windows: uBlock Origin Lite is loaded as a real extension. While a Spicetify extension is on, Spotify's security policy is off (`Page.setBypassCSP`).
+- macOS: no blocker yet. The lists could be turned into WebKit's own content rules (`WKContentRuleList`). The security policy can't be switched off.
+- WebKitGTK shows its own error page when a load fails, and the webview then gives the address that failed. Ask the page (`location`) instead.
+- It uses the Electron app's data folder, so themes and extensions carry over. It is called `spicytop-rust` until it replaces the Electron builds.
+- Don't put its installers in a release under names ending in `-win-x64.exe` and so on: the Electron app's updater would install them.
+- On a Mac, Tauri's icon list only takes sizes that exist in an `.icns`: no 1024 px PNG at normal scale.
+- Not tested: a real login and a real song.
+
 ## Open bugs
 
 ### Audio cuts out / songs skip: CAUSE FOUND (2026-12-23, macOS)

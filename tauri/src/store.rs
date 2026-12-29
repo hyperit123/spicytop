@@ -444,6 +444,10 @@ impl Store {
             Ok(())
         })
     }
+    pub fn has_extensions(&self) -> bool {
+        let s = self.state_file();
+        s["theme"]["scriptsOn"] == true || s["extensions"].as_object().is_some_and(|m| m.values().any(|e| e["enabled"] == true))
+    }
     /// What should run in the page: (id, name, code). The theme's own scripts come first.
     pub fn active_extensions(&self) -> Vec<(String, String, String)> {
         let s = self.state_file();

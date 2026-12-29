@@ -69,8 +69,17 @@ pub fn watch(view: &Webview, offline: impl Fn() + Send + 'static) {
             args.IsSuccess(&mut ok)?;
             args.WebErrorStatus(&mut why)?;
             core.Source(&mut url)?;
-            // cancelled: replaced by another navigation
-            if !ok.as_bool() && why != COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED && take_pwstr(url).starts_with("https:") {
+            let gone = matches!(
+                why, // and not an error page from the site itself, or replaced by another navigation
+                COREWEBVIEW2_WEB_ERROR_STATUS_HOST_NAME_NOT_RESOLVED
+                    | COREWEBVIEW2_WEB_ERROR_STATUS_CANNOT_CONNECT
+                    | COREWEBVIEW2_WEB_ERROR_STATUS_SERVER_UNREACHABLE
+                    | COREWEBVIEW2_WEB_ERROR_STATUS_DISCONNECTED
+                    | COREWEBVIEW2_WEB_ERROR_STATUS_CONNECTION_ABORTED
+                    | COREWEBVIEW2_WEB_ERROR_STATUS_CONNECTION_RESET
+                    | COREWEBVIEW2_WEB_ERROR_STATUS_TIMEOUT
+            );
+            if !ok.as_bool() && gone && take_pwstr(url).starts_with("https:") {
                 offline();
             }
             Ok(())

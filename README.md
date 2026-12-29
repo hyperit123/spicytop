@@ -25,6 +25,8 @@ Download from [Releases](https://github.com/hyperit123/spicytop/releases). This 
 - **Something not working?** Menu → spicytop → **Troubleshooting info…** shows whether Widevine and the playback signature are in order.
   On Windows and Linux, press Alt to show the menu.
 
+**In the works:** a much smaller version in Rust for Windows and macOS, see [tauri/](tauri/README.md).
+
 ## Playback signature (why songs skip)
 
 Spotify only sends songs to a player whose program file carries a production Widevine (VMP) signature. Without it, its licence

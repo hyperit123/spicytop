@@ -1,21 +1,47 @@
-# Tauri test
+# spicytop in Rust
 
-Would spicytop work as a Rust app that uses the browser engine Windows and macOS already have, instead of shipping Electron?
-That depends on one thing: whether Spotify's DRM accepts that engine. This app only answers that. It has no themes, lyrics or store.
+The same spicytop, but in the browser engine that Windows and macOS already have (WebView2 and WKWebView) instead of a Chromium of its own.
+That makes it a lot smaller, and it needs no playback signature: Windows' engine already has one. It installs next to the Electron app as **spicytop-rust**.
 
-1. Get it: [Actions → Tauri test](https://github.com/hyperit123/spicytop/actions/workflows/tauri-test.yml) → the newest run → Artifacts
-   (you have to be signed in to GitHub). Unpack the zip.
-   - Windows 10/11: start the `.exe`. SmartScreen may warn: **More info → Run anyway**.
-   - macOS: open the `.dmg`. The first start needs System Settings → Privacy & Security → **Open Anyway**.
-2. Log in to Spotify and play a normal song (not an ad) for 30 seconds.
-3. The panel in the top right gives the answer. Its text can be selected and copied.
+**Test version.** Not for Linux: the system engine there (WebKitGTK) has no DRM, so Linux stays on Electron.
 
-Not for Linux: the system engine there (WebKitGTK) has no Widevine, so Linux stays on Electron.
+## Try it
 
-Building it yourself needs [Rust](https://rustup.rs) and Node.js. In this folder:
+1. [Actions → Rust app](https://github.com/hyperit123/spicytop/actions/workflows/tauri.yml) → the newest run → Artifacts (you have to be signed in to GitHub). Unpack the zip.
+   - Windows 10/11: run the installer. SmartScreen may warn: **More info → Run anyway**.
+   - macOS: open the `.dmg` and drag the app to Applications. The first start needs System Settings → Privacy & Security → **Open Anyway**.
+2. Log in and play a song. Menu → **Test playback** adds a panel that says whether the DRM really works; choose it again to remove it.
+   On Windows, Alt opens the menu.
+
+## What's in it
+
+| | Windows | macOS |
+|---|---|---|
+| Login page first, device name, themes folder, store (themes, snippets, custom CSS), synced lyrics, shortcuts | yes | yes |
+| Ads and trackers | yes, with uBlock Origin Lite itself | not yet |
+| Extensions and theme scripts | yes | only ones that don't load code from elsewhere: Spotify's security policy can't be switched off there |
+| Updates | tells you about a new version, doesn't install it | same |
+
+Themes, snippets, extensions and settings are shared with the Electron app, if that's installed too. The Spotify login isn't.
+
+## How it's made
+
+- `src/main.rs`: window, menu, login, store view. `store.rs`, `lyrics.rs` and `updates.rs` are ports of the `.js` files with those names, `net.rs` does the
+  downloads, `webview2.rs` is for Windows only.
+- The code for Spotify's page and the store is the Electron app's, unchanged. `src/page/electron.js` stands in for `require('electron')` there, and
+  `src/page/spotify.js` does what Electron's main process did from the outside.
+- `capabilities/`: Spotify's page can only ask for a few harmless things, other pages for nothing.
+
+Building needs [Rust](https://rustup.rs) and Node.js. On Windows, from the main folder:
 
 ```bash
-npx @tauri-apps/cli@2 build
+node scripts/fetch-ublock.js --all tauri/ublock
+```
+```bash
+node scripts/rust-licences.js
+```
+```bash
+cd tauri && npx @tauri-apps/cli@2 build
 ```
 
-`--check <file>` tests what it can without a login, writes the results to that file and quits. `.github/workflows/tauri-test.yml` runs it on both systems.
+On macOS, skip the first one. `cargo test` runs the unit tests, and `scripts/smoke-rust.js` starts a build made with `--features smoke` and checks it.

@@ -57,7 +57,6 @@ struct App {
     store_shown: Mutex<bool>,
     store_placed: AtomicBool,
     on_player: AtomicBool, // is the web player open, or the login page?
-    loaded: AtomicBool,
     offline: AtomicBool, // status.html is open
     playing: AtomicBool,
     login_retried: AtomicBool,
@@ -103,14 +102,21 @@ fn login_page(next: &str) -> String {
 fn go(app: &AppHandle, url: &str) {
     let state = app.state::<App>();
     state.offline.store(false, SeqCst);
-    state.loaded.store(false, SeqCst);
     if let (Some(view), Ok(url)) = (main_view(app), url.parse()) {
         let _ = view.navigate(url);
     }
     // Windows tells when a page can't be loaded (webview2::watch), other systems just stay where they are
     if !cfg!(windows) {
         thread::sleep(Duration::from_secs(10));
-        if !state.loaded.load(SeqCst) && !net::reachable(SPOTIFY) {
+        // Asked from the page: the system's own "can't open this page" goes by the address that failed
+        let (tell, told) = std::sync::mpsc::channel();
+        if let Some(view) = main_view(app) {
+            let _ = view.eval_with_callback("location.protocol", move |p| {
+                let _ = tell.send(p.contains("https:"));
+            });
+        }
+        let there = told.recv_timeout(Duration::from_secs(5)).unwrap_or(false);
+        if !there && !net::reachable(SPOTIFY) {
             show_offline(app);
         }
     }
@@ -317,7 +323,7 @@ fn page(app: AppHandle, state: State<App>, name: String, args: Vec<Value>) -> Re
                 main_view(&app).ok_or("no window")?.eval(store::runner(&name, &code))?;
             }
             "ext:fetch" => {
-                if state.store.active_extensions().is_empty() {
+                if !state.store.has_extensions() {
                     return Err("No extension is on".into());
                 }
                 return net::for_extension(&arg(0));
@@ -391,7 +397,7 @@ fn store(app: AppHandle, state: State<App>, name: String, args: Vec<Value>) -> V
 fn allow_extensions(app: &AppHandle) {
     #[cfg(windows)]
     if let Some(view) = main_view(app) {
-        webview2::bypass_csp(&view, !app.state::<App>().store.active_extensions().is_empty());
+        webview2::bypass_csp(&view, app.state::<App>().store.has_extensions());
     }
     #[cfg(not(windows))]
     let _ = app;
@@ -503,7 +509,6 @@ fn setup(app: &AppHandle) -> Res<()> {
         store_shown: Default::default(),
         store_placed: Default::default(),
         on_player: Default::default(),
-        loaded: Default::default(),
         offline: Default::default(),
         playing: Default::default(),
         login_retried: Default::default(),
@@ -536,7 +541,6 @@ fn setup(app: &AppHandle) -> Res<()> {
         })
         .on_page_load(|window, load| {
             let state = window.state::<App>();
-            state.loaded.fetch_or(load.url().scheme() == "https", SeqCst);
             if load.event() == PageLoadEvent::Started {
                 let player = load.url().as_str().starts_with(SPOTIFY);
                 state.on_player.store(player, SeqCst);
