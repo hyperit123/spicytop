@@ -47,6 +47,9 @@ module.exports = async function testThemes({ view, page, check }) {
     if (!r.ok) throw new Error(r.error)
     return r.data
   }
+  // Nobody sees the web player logged out any more, and its Premium, Support, Download and Sign up buttons take the room that
+  // the search box has with an account. Measure the bar as it is with one: a bell and a picture.
+  await page.run(`document.head.insertAdjacentHTML('beforeend', '<style>#global-nav-bar button[data-encore-id="buttonTertiary"]:not([data-testid]), #global-nav-bar [data-testid="signup-button"] { display: none !important } #global-nav-bar [data-testid="login-button"] { width: 88px; padding: 0; overflow: hidden }</style>')`)
   const list = [['none', async () => {}]]
   for (let next = 1, pages = 0; next && pages < 3; pages++) {
     const r = await call(`themes(${next})`)
