@@ -8,8 +8,8 @@ use objc2_web_kit::{WKContentRuleList, WKContentRuleListStore, WKUserContentCont
 use std::{fs, path::Path};
 use tauri::Webview;
 
-/// Puts a view over a part of the page, given in the page's real pixels. Tauri's set_bounds counts the title bar as part of the page,
-/// so the view ends up too high.
+/// Puts a view over a part of the page, given in the page's real pixels. The page's view also lies under the title bar, and macOS moves
+/// its content down by that much. Tauri's set_bounds doesn't know, so it ends up too high.
 pub fn place(over: &Webview, view: &Webview, rect: [u32; 4]) {
     let view = view.clone();
     let _ = over.with_webview(move |page| {
@@ -18,21 +18,20 @@ pub fn place(over: &Webview, view: &Webview, rect: [u32; 4]) {
             let (page, view) = (&*(page as *const NSView), &*(w.inner() as *const NSView));
             let (Some(window), Some(parent)) = (page.window(), view.superview()) else { return };
             let [x, y, w, h] = rect.map(|v| v as f64 / window.backingScaleFactor());
-            view.setFrame(parent.convertRect_fromView(NSRect::new(NSPoint::new(x, y), NSSize::new(w, h)), Some(page)));
+            let (under, free) = (page.convertRect_toView(page.bounds(), None), window.contentLayoutRect()); // both from the window's bottom left
+            let top = (under.origin.y + under.size.height).min(free.origin.y + free.size.height);
+            view.setFrame(parent.convertRect_fromView(NSRect::new(NSPoint::new(under.origin.x + x, top - y - h), NSSize::new(w, h)), None));
         });
     });
 }
-/// Where a view really is on the page: [x, y, width, height]
+/// Where a view really is in its window, title bar included: [x, y, width, height]
 #[cfg(feature = "smoke")]
-pub fn placed(over: &Webview, view: &Webview, tell: impl FnOnce([f64; 4]) + Send + 'static) {
-    let view = view.clone();
-    let _ = over.with_webview(move |page| {
-        let page = page.inner() as usize;
-        let _ = view.with_webview(move |w| unsafe {
-            let (page, view) = (&*(page as *const NSView), &*(w.inner() as *const NSView));
-            let r = view.convertRect_toView(view.bounds(), Some(page));
-            tell([r.origin.x, r.origin.y, r.size.width, r.size.height]);
-        });
+pub fn placed(view: &Webview, tell: impl FnOnce([f64; 4]) + Send + 'static) {
+    let _ = view.with_webview(move |w| unsafe {
+        let view = &*(w.inner() as *const NSView);
+        let r = view.convertRect_toView(view.bounds(), None);
+        let height = view.window().map_or(0.0, |w| w.frame().size.height);
+        tell([r.origin.x, height - r.origin.y - r.size.height, r.size.width, r.size.height]);
     });
 }
 

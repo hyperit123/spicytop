@@ -505,8 +505,8 @@ fn listen_for_tests(app: AppHandle) {
             let Ok(q) = serde_json::from_str::<Value>(&line) else { continue };
             let id = q["id"].clone();
             #[cfg(target_os = "macos")]
-            if let ("place", Some(page), Some(store)) = (q["view"].as_str().unwrap_or(""), main_view(&app), app.get_webview("store")) {
-                webkit::placed(&page, &store, move |r| println!("{}", json!({ "id": id, "result": json!(r).to_string() })));
+            if let ("place", Some(store)) = (q["view"].as_str().unwrap_or(""), app.get_webview("store")) {
+                webkit::placed(&store, move |r| println!("{}", json!({ "id": id, "result": json!(r).to_string() })));
                 continue;
             }
             match app.get_webview(q["view"].as_str().unwrap_or("main")) {

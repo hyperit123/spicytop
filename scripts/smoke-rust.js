@@ -126,7 +126,8 @@ async function smoke() {
   await main(key('s'))
   check('Ctrl+Shift+S opens the store', await until(() => store('!!window.spictfy && document.querySelectorAll("#grid .card").length > 10'), 60000), await store('document.querySelector("#msg").textContent').catch(String))
   if (!isLinux) {
-    const where = "(r => [r.x, r.y, r.width, r.height].map(Math.round))(document.querySelector('main').getBoundingClientRect())"
+    // outerHeight - innerHeight: the title bar
+    const where = "(r => [r.x, r.y + outerHeight - innerHeight, r.width, r.height].map(Math.round))(document.querySelector('main').getBoundingClientRect())"
     // Windows only tells the size. macOS also tells the place, which was wrong once.
     const [view, area] = [isWindows ? await store('[innerWidth, innerHeight]') : await raw('place', ''), (await main(where)).slice(isWindows ? 2 : 0)]
     check('it covers the centre area', view.every((v, i) => Math.abs(v - area[i]) < 4), { view, area })
@@ -164,6 +165,8 @@ async function smoke() {
       check('the switch turns that off', await until(async () => (await main(tracker)) === 'loaded', 10000))
       await store('spictfy.setBlocker(true)')
       check('and on again', await until(async () => (await main(tracker)) === 'stopped', 10000))
+      for (let i = 0; i < 6; i++) await store(`spictfy.setBlocker(${i % 2 === 1})`)
+      check('also after flipping it six times quickly', await until(async () => (await main(tracker)) === 'stopped', 10000))
     }
   }
   await store(`spictfy.removeExtension('${ID}')`)
