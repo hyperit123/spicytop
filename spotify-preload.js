@@ -11,11 +11,26 @@ const DEVICE_NAME = (() => { try { return ipcRenderer.sendSync('app:deviceName')
 contextBridge.executeInMainWorld({
   args: [DEVICE_NAME],
   func: deviceName => {
+    // Spotify offers its own app all over the web player (top bar, profile and right-click menus, Friends button, …), except
+    // when it already runs as an installed app. That also brings back/forward buttons, like in the desktop app.
+    const matchMedia = window.matchMedia
+    window.matchMedia = function (query) {
+      const list = matchMedia.call(this, query)
+      if (String(query).trim() === '(display-mode: standalone)') Object.defineProperty(list, 'matches', { value: true })
+      return list
+    }
+
     const rename = (url, body) => {
       if (typeof body !== 'string' || !/\/track-playback\/v1\/devices(\?|$)/.test(String(url))) return body
       try {
         const j = JSON.parse(body)
-        if (j && j.device && typeof j.device.name === 'string') { j.device.name = deviceName; return JSON.stringify(j) }
+        if (j && j.device && typeof j.device.name === 'string') {
+          j.device.name = deviceName
+          // "installed app" is for the page only: keep registering as the regular web player
+          const id = j.device.platform_identifier
+          if (typeof id === 'string') j.device.platform_identifier = id.replace(/;desktopinstall$/, ';desktop')
+          return JSON.stringify(j)
+        }
       } catch {}
       return body
     }
@@ -143,13 +158,21 @@ document.addEventListener('focusin', e => {
   if (e.target instanceof Element && e.target.closest('#global-nav-bar input')) showPage()
 }, true)
 
+// The web player's own "Log in" button only exists without an account: login.js then opens the login page
+let loginAsked = location.origin !== 'https://open.spotify.com'
+function checkLogin() {
+  if (loginAsked || !document.querySelector('[data-testid="login-button"]')) return
+  loginAsked = true
+  ipcRenderer.send('login:needed')
+}
+
 // Spotify re-renders its UI constantly; put the button back whenever it goes missing
 window.addEventListener('DOMContentLoaded', () => {
   let queued = false
   new MutationObserver(() => {
     if (queued) return
     queued = true
-    requestAnimationFrame(() => { queued = false; ensureButton() })
+    requestAnimationFrame(() => { queued = false; ensureButton(); checkLogin() })
   }).observe(document.documentElement, { childList: true, subtree: true })
   ensureButton()
 })

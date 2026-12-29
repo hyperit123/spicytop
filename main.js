@@ -10,6 +10,7 @@ const lyrics = require('./lyrics')
 const playback = require('./playback')
 const spicetifyCss = require('./spicetify-css')
 const updater = require('./updater')
+const login = require('./login')
 
 const SPOTIFY = 'https://open.spotify.com'
 const isMac = process.platform === 'darwin'
@@ -70,23 +71,29 @@ ipcMain.on('app:deviceName', e => { e.returnValue = deviceName })
 
 let mainWin = null
 let cssKeys = []
+const onSpotify = () => !!mainWin && !mainWin.isDestroyed() && mainWin.webContents.getURL().startsWith(SPOTIFY + '/')
 
 // Title bar and menu follow the theme; macOS keeps following the system
 function matchTitleBar() {
   if (!isMac) nativeTheme.themeSource = store.activePalette()?.light ? 'light' : 'dark'
 }
 
+// spotify-preload.js already makes Spotify leave out its "get the app" buttons; the links are here in case that stops working.
+// The empty box is room for window buttons that we don't have (Windows only).
+const ownCss = `#global-nav-bar a[href="/download"], a[role="menuitem"][href*="spotify.com/download"],
+#global-nav-bar > :last-child > div:last-child:empty { display: none !important; }`
+
 // (Re)inject the themes folder + whatever the store has switched on, without reloading the page
 async function applyCss() {
   if (!mainWin || mainWin.isDestroyed()) return
   const wc = mainWin.webContents
   matchTitleBar()
-  if (!wc.getURL().startsWith('https:')) return // status.html
+  if (!onSpotify()) return // status.html, or the login page: themes and extensions have no business near a password
   for (const key of cssKeys) await wc.removeInsertedCSS(key).catch(() => {})
   cssKeys = []
   const lyricsCss = fs.readFileSync(path.join(__dirname, 'lyrics.css'), 'utf8') // built-in lyrics view
   const own = store.activeCss()
-  const sheets = [store.baseCss(), lyricsCss, spicetifyCss.compat(own), ...[...loadThemes(), ...own].map(spicetifyCss.translate)].filter(Boolean)
+  const sheets = [store.baseCss(), ownCss, lyricsCss, spicetifyCss.compat(own), ...[...loadThemes(), ...own].map(spicetifyCss.translate)].filter(Boolean)
   // insertCSS ranks below the page's own stylesheets, so on equal specificity Spotify beats the theme. Spicetify themes
   // expect to load last, hence the same CSS again as adopted stylesheets, which rank above them.
   // insertCSS stays for @import, which adopted stylesheets ignore.
@@ -116,7 +123,7 @@ function createWindow() {
   win.webContents.on('did-finish-load', () => {
     cssKeys = [] // a fresh page has none of the old injections
     applyCss()
-    if (!win.webContents.getURL().startsWith(SPOTIFY + '/')) return // not on status.html or the login page
+    if (!onSpotify()) return
     sendUpdateDot()
     extHost.onPageLoad(win.webContents).catch(e => console.error('[spictfy] extensions:', e.message))
   })
@@ -131,15 +138,15 @@ function createWindow() {
     const t = String(title || '').replace(/\s*[|–-]\s*Spotify\b.*$/i, '').trim() // "Flow | Spotify Playlist" -> "Flow"
     win.setTitle(!t || /^(spotify|spicytop)\b/i.test(t) ? 'spicytop' : `spicytop — ${t}`)
   })
+  login.guard(win)
   win.on('closed', () => { mainWin = null })
   return win
 }
 
 // Failures are handled by did-fail-load
 const showStatus = (win, page) => win.loadFile(path.join(__dirname, 'status.html'), { hash: page }).catch(() => {})
-const loadSpotify = win => win.loadURL(SPOTIFY).catch(() => {})
 
-const toggleLyrics = () => { if (mainWin) mainWin.webContents.send('lyrics:toggle') }
+const toggleLyrics = () => { if (onSpotify()) mainWin.webContents.send('lyrics:toggle') }
 
 function updateItem() {
   const { status, latest } = updater.view()
@@ -219,7 +226,7 @@ app.whenReady().then(async () => {
   const win = createWindow()
   if (!playback.widevineInstalled()) showStatus(win, 'setup') // the first start downloads it: show that something is happening
   if (!(await playback.prepare(win)) || win.isDestroyed()) return
-  loadSpotify(win)
+  login.open(win)
   playback.checkSignature(win)
   updater.start()
   if (process.argv.includes('--store')) storeView.open() // npm start -- --store

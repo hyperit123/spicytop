@@ -58,7 +58,7 @@ npm start
 ```
 
 - `npm run vmp-sign` signs the Electron in `node_modules` (see above). Repeat it whenever Electron is reinstalled or upgraded; on Linux it does nothing.
-- `npm run smoke` starts the app with an empty profile and checks the page, Widevine, shortcuts, store and DRM licence. No Spotify login needed.
+- `npm run smoke` starts the app with an empty profile and checks the login page, the web player without an account (`--no-login`), Widevine, shortcuts, store and DRM licence. No Spotify login needed.
   `npm run smoke -- <path to the app>` does the same for a finished build.
 - `.github/workflows/build.yml` builds and smoke-tests on real Windows and Linux machines (Actions tab → Build → Run workflow, or a pull request).
   `test-release.yml` installs the published release files on Windows, macOS and Linux and starts them.
@@ -82,7 +82,8 @@ Playback uses Widevine through [castlabs Electron](https://github.com/castlabs/e
   (auto-scroll resumes after a few seconds). Esc, X or opening any page (Home, a playlist, search, …) closes it. Lyrics come from [LRCLIB](https://lrclib.net), a free open
   lyrics database (no account); songs it doesn't have show "No lyrics found", unsynced ones show as plain text.
 - Themes: `.css` files in the themes folder (menu → spicytop → Open themes folder). Ctrl+R (⌘R on macOS) reloads.
-- `themes/hide-install-app.css` hides the "Install App" button (seeded on first run only; copy it into an existing themes folder by hand).
+- Logged out, spicytop opens on Spotify's login page instead of the web player's preview. Themes and extensions stay off that page.
+- Spotify's "Install App", "Download" and "Open in Desktop app" buttons are gone, and the top bar has back and forward buttons.
 - Store: the bag button in the top bar (next to Home), Ctrl+Shift+S (⇧⌘S on macOS), or `npm start -- --store` opens it over Spotify's centre area (the library, top bar, Now Playing panel and player stay usable); Esc or the X closes it. It browses the Spicetify Marketplace catalog. Themes (one active at a time, with colour scheme picker) and CSS snippets apply live. State is kept in `store/` under the app's userData folder, separate from your themes folder.
   - **Custom CSS** tab: write your own snippets, switch them on/off, edit, delete.
   - The active colour scheme also colours the parts a theme's own CSS misses (top bar, buttons, text, player bar), the store and the lyrics view.

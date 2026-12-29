@@ -1,4 +1,0 @@
-/* You're already in the app: hide the "Install App" button in the top bar.
-   Spotify's class names are hashed and change, so match on the link target.
-   Only the link itself: its parent also holds the bell, friends and avatar. */
-#global-nav-bar a[href="/download"] { display: none !important; }

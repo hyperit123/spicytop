@@ -45,6 +45,19 @@
 - `scripts/update-test.js <app>` lets an installed copy with a lower version number update to the newest release. `test-update.yml` does that on
   Windows, macOS and Linux (x64 and ARM, .deb and AppImage) with a build that calls itself 0.0.1, by hand or after each release.
 
+## Login page and "get the app" buttons (0.0.4, 2026-12-29)
+- Every "get the app" button in the web player hangs on one value, `preferredAppToInstall`, which is "none" when the page runs as an installed
+  app. So `spotify-preload.js` answers `matchMedia('(display-mode: standalone)')` with yes. That works in every language, and:
+  - adds Spotify's back/forward buttons, and removes the Friends button (without the desktop app it only opens a "get the app" popup);
+  - leaves 135 px for window buttons on Windows, hidden by `ownCss` in `main.js`;
+  - makes the player call itself `…;desktopinstall`. The device request is changed back to `…;desktop`, so nothing changes for playback.
+- `login.js`: without an `sp_dc` cookie it opens accounts.spotify.com instead of the web player. Page and server navigations into the web player are
+  stopped and go through the same check, which reads the cookie at that moment. If the preview shows up anyway (its "Log in" button exists),
+  the preload reports it. Spotify's server itself drops a login it no longer accepts and sends us to the login page.
+- No theme CSS or extensions on the login page: CSS can leak what's typed in a field.
+- `--no-login` shows the web player without an account, for `scripts/smoke.js`.
+- Not tested: a real login and logout from start to finish (needs someone's password).
+
 ## Open bugs
 
 ### Audio cuts out / songs skip: CAUSE FOUND (2026-12-23, macOS)

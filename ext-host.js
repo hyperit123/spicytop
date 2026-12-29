@@ -156,6 +156,7 @@ function onPageLoad(wc) {
 // removing/disabling one (can't unload running code) or the first install needs a reload.
 async function onChange(wc) {
   refreshFlag()
+  if (!wc.getURL().startsWith(PAGE_ORIGIN + '/')) return // the login page; onPageLoad follows after it
   const want = store.activeExtensions()
   const wantIds = new Set(want.map(e => e.id))
   const removed = [...injected].some(id => !wantIds.has(id))

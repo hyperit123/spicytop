@@ -97,7 +97,7 @@ async function main() {
     console.log(`${now.version === view.latest ? 'ok  ' : 'FAIL'} ${now.version} started ${Math.round((Date.now() - clicked) / 1000)} s after the click`)
     if (now.version !== view.latest) process.exitCode = 1
     if (!isWindows) {
-      await until('Spotify opens', async () => (await list(PAGES)).some(t => t.url.includes('open.spotify.com')), 60000)
+      await until('Spotify opens', async () => (await list(PAGES)).some(t => t.url.includes('.spotify.com/')), 60000)
       console.log('ok   Spotify opens in it')
     }
     await sleep(5000)

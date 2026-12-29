@@ -67,25 +67,31 @@ function start() {
   for (const s of [app.stdout, app.stderr]) s.on('data', d => { log += d })
 }
 
-// Linux: the first start installs Widevine and restarts by itself. The restarted copy isn't our child process any more,
-// so check that it came up, close it and carry on with one that is.
-async function firstRunOnLinux() {
-  const restarted = (await until(() => exited, 60000)) && (await pageAt('open.spotify.com'))
-  check('restarts after installing Widevine', restarted)
-  if (!restarted) return
+// What a new user gets: the login page. Linux first restarts by itself to load Widevine, and that copy isn't our child process.
+// Then carry on without an account, in a copy that is.
+async function firstStart() {
+  if (isLinux) check('restarts after installing Widevine', await until(() => exited, 60000))
+  const target = await pageAt('accounts.spotify.com')
+  const page = target && await connect(target)
+  check('opens on the login page', page && await until(() => page.run('!!document.querySelector("input")'), 20000), !target && exited && !isLinux ? 'the app quit' : '')
+  if (!page) return false
+  await sleep(1000)
+  check('themes stay off the login page', !(await page.run('(window.__spicytopSheets || []).length')))
   const port = devtoolsPort()
   const { webSocketDebuggerUrl } = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json()
   const browser = await connect({ webSocketDebuggerUrl })
   browser.send('Browser.close')
-  await until(() => fetch(`http://127.0.0.1:${port}/json/version`).then(() => false, () => true), 10000)
+  await until(() => exited && fetch(`http://127.0.0.1:${port}/json/version`).then(() => false, () => true), 10000)
   fs.rmSync(path.join(profile, 'DevToolsActivePort'), { force: true })
+  args.push('--no-login')
   start()
+  return true
 }
 
 async function main() {
   start()
   try {
-    if (isLinux) await firstRunOnLinux()
+    if (!(await firstStart())) return
     const target = await pageAt('open.spotify.com')
     check('Spotify opens', target, exited ? 'the app quit' : '')
     if (!target) return
@@ -96,6 +102,7 @@ async function main() {
     check('user agent looks like Chrome', /Chrome\/\d/.test(ua) && !/electron|spicytop/i.test(ua), ua)
     check('themes folder created', await until(() => fs.readdirSync(path.join(profile, 'themes')).some(f => f.endsWith('.css')), 30000))
     check('theme CSS applied', await until(() => page.run('(window.__spicytopSheets || []).length'), 10000))
+    check('no "get the app" buttons', !(await page.run(`!!document.querySelector('a[href="/download"]') || !document.querySelector('[data-testid="top-bar-back-button"]')`)))
     check('Widevine loads', await page.run(`navigator.requestMediaKeySystemAccess('com.widevine.alpha', [{ initDataTypes: ['cenc'],
       audioCapabilities: [{ contentType: 'audio/mp4; codecs="mp4a.40.2"', robustness: 'SW_SECURE_CRYPTO' }] }])
       .then(a => a.createMediaKeys()).then(() => true)`).catch(e => { console.log('    ', e.message); return false }))

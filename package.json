@@ -1,6 +1,6 @@
 {
   "name": "spicytop",
-  "version": "0.0.3",
+  "version": "0.0.4",
   "private": true,
   "description": "Spotify web player for the desktop, with themes, extensions and synced lyrics",
   "homepage": "https://github.com/hyperit123/spicytop",
