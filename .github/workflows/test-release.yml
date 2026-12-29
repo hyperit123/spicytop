@@ -54,5 +54,5 @@ jobs:
           echo "APP=/opt/spicytop/spicytop" >> "$GITHUB_ENV"
       - name: Start the app
         run: |
-          if [ "$RUNNER_OS" = Linux ]; then env -u CI xvfb-run -a node scripts/smoke.js "$APP" # -u CI: keep the sandbox on, as for a user
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a node scripts/smoke.js "$APP"
           else node scripts/smoke.js "$APP"; fi

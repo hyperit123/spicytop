@@ -64,7 +64,7 @@ rebuild. Open it with `npm run app`. Rebuild after moving this folder or after r
 (run `npm run vmp-sign` first). The first launch may ask for Keychain access to "spicytop Safe Storage": allow it,
 or you'll be logged out of Spotify.
 
-**Icon:** `assets/icon.svg` (original artwork); `npm run icons` renders `icon.png` + `icon.ico` from it.
+**Icon:** `assets/icon.svg` (original artwork); `npm run icons` renders `icon.png`, `icon.ico` and `assets/linux/` from it.
 
 Playback uses Widevine through [castlabs Electron](https://github.com/castlabs/electron-releases).
 

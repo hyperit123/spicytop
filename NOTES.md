@@ -18,6 +18,8 @@
   shortcuts caught in `before-input-event` (the window menu doesn't get keys from the store view), Chrome user agent app-wide,
   BOM-safe themes, themes seeded without `cpSync` (can't read the asar), setup/offline page (`status.html`), Widevine retry dialog.
 - Linux loads Widevine only at startup, so `playback.js` restarts the app once after the first install.
+  Electron sets `CHROME_DESKTOP` in its own environment, and a copy that inherits it crashes on startup while the sandbox is on
+  (seen on Ubuntu, Electron 45.5.0), so that is removed first. With `--no-sandbox` it doesn't show, so CI tests the installed app.
 - `playback.js` warns when the build is unsigned or the licence server answers 403, and makes the Troubleshooting info text.
 - `scripts/smoke.js` tests a build with a temporary profile, including the licence from castlabs' VMP Lab. DevTools key events don't
   trigger app shortcuts, so it sends them from the main process over `--inspect`.

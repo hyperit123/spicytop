@@ -28,6 +28,8 @@ const install = () => {
 // Linux only loads Widevine while starting up, so the first install needs one restart
 function relaunch() {
   const args = process.argv.slice(1).filter(a => a !== RELAUNCHED).concat(RELAUNCHED)
+  // Electron sets this for itself. A copy that inherits it crashes on startup when Chromium's sandbox is on
+  delete process.env.CHROME_DESKTOP
   // An AppImage unmounts itself on exit, so start the file rather than the program inside it
   const { APPIMAGE } = process.env
   app.relaunch(APPIMAGE ? { execPath: APPIMAGE, args: ['--appimage-extract-and-run', ...args] } : { args })

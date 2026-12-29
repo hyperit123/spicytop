@@ -13,8 +13,7 @@ const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'spicytop-smoke-'))
 const args = [
   ...(process.argv[2] ? [] : [path.join(__dirname, '..')]),
   `--user-data-dir=${profile}`, '--remote-debugging-port=0', '--inspect=0',
-  ...(isMac ? ['--use-mock-keychain', '--store'] : []), // macOS: its shortcuts live in the system menu, out of reach here
-  ...(isLinux && process.env.CI ? ['--no-sandbox'] : [])
+  ...(isMac ? ['--use-mock-keychain', '--store'] : []) // macOS: its shortcuts live in the system menu, out of reach here
 ]
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 
