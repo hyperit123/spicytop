@@ -20,6 +20,7 @@ jobs:
           - { os: windows-latest, file: '*-win-x64.exe' }
           - { os: windows-11-arm, file: '*-win-arm64.exe' }
           - { os: macos-latest, file: '*-mac-arm64.dmg' }
+          - { os: macos-15-intel, file: '*-mac-x64.dmg' }
           - { os: ubuntu-latest, file: '*-linux-amd64.deb' }
           - { os: ubuntu-24.04-arm, file: '*-linux-arm64.deb' }
     runs-on: ${{ matrix.os }}

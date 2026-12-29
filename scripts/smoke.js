@@ -93,7 +93,7 @@ async function main() {
 
     const ua = await page.run('navigator.userAgent')
     check('user agent looks like Chrome', /Chrome\/\d/.test(ua) && !/electron|spicytop/i.test(ua), ua)
-    check('themes folder created', fs.readdirSync(path.join(profile, 'themes')).some(f => f.endsWith('.css')))
+    check('themes folder created', await until(() => fs.readdirSync(path.join(profile, 'themes')).some(f => f.endsWith('.css')), 30000))
     check('theme CSS applied', await until(() => page.run('(window.__spicytopSheets || []).length'), 10000))
     check('Widevine loads', await page.run(`navigator.requestMediaKeySystemAccess('com.widevine.alpha', [{ initDataTypes: ['cenc'],
       audioCapabilities: [{ contentType: 'audio/mp4; codecs="mp4a.40.2"', robustness: 'SW_SECURE_CRYPTO' }] }])
