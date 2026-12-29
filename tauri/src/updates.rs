@@ -97,15 +97,15 @@ impl Updates {
 }
 fn set(app: &AppHandle, change: impl FnOnce(&mut State)) {
     let updates = &app.state::<crate::App>().updates;
-    let before = {
+    let same_status = {
         let mut s = updates.state.lock().unwrap();
         let before = s.status;
         change(&mut s);
         before == s.status
     };
     crate::emit(app, "store", "app:update", updates.view(app));
-    if before {
-        return; // the menu and the dot only change with the status
+    if same_status {
+        return; // the menu and the dot only change with that
     }
     crate::emit(app, "main", "update:dot", updates.dot());
     let item = updates.item.lock().unwrap().clone();

@@ -1,6 +1,6 @@
 // How long does the app take to show Spotify, and how much memory and processor time does it use? No Spotify login needed.
-//   node scripts/measure.js <path to app> [name=--switch,--other-switch …]
-// Every name is one variant with extra switches; "base" always runs. name=/path is another app, name=@x sets SPICYTOP_TRY. The Rust app needs a build with --features smoke.
+//   node scripts/measure.js <path to app> [name=--switch,--other-switch …]      (RUST=1 for the Rust app, ROUNDS=3, REST=20 seconds before it measures)
+// Every name is one variant with extra switches; "base" always runs. name=/path is another app. The Rust app needs a build with --features smoke.
 const { execFileSync, spawn } = require('child_process')
 const fs = require('fs')
 const os = require('os')
@@ -49,13 +49,12 @@ function processes(root) {
 }
 
 async function open(data, extra) {
-  let use = exe, env = {}
+  let use = exe
   if (extra[0]?.startsWith('/')) [use, extra] = [extra[0], extra.slice(1)]
-  if (extra[0]?.startsWith('@')) [env, extra] = [{ SPICYTOP_TRY: extra[0].slice(1) }, extra.slice(1)]
   const t0 = Date.now()
   const port = 9400 + Math.floor(Math.random() * 500)
   const args = rust ? ['--no-login'] : [`--user-data-dir=${data}`, `--remote-debugging-port=${port}`, '--no-login', ...(isMac ? ['--use-mock-keychain'] : []), ...extra]
-  const app = spawn(use, args, { env: { ...process.env, ...env, SPICYTOP_DATA: data }, stdio: ['pipe', 'pipe', 'ignore'] })
+  const app = spawn(use, args, { env: { ...process.env, SPICYTOP_DATA: data }, stdio: ['pipe', 'pipe', 'ignore'] })
   let id = 0, rest = ''
   const waiting = new Map()
   app.stdout.on('data', d => { if (!rust) return; const l = (rest + d).split('\n'); rest = l.pop(); for (const x of l) try { const { id, result } = JSON.parse(x); waiting.get(id)?.(JSON.parse(result)) } catch {} })
@@ -75,18 +74,7 @@ async function open(data, extra) {
   const ready = `(() => { const m = document.querySelector('main'); if (location.host !== 'open.spotify.com' || !m) return 0; window.__seen ||= Date.now(); return JSON.stringify([Math.round(performance.timeOrigin), window.__seen]) })()`
   let shown
   while (!shown && Date.now() - t0 < 60000) { try { shown = JSON.parse(await ask(ready)) || null } catch {} if (!shown) await sleep(50) }
-  const purge = async () => {
-    const page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(t => t.type === 'page' && t.url.includes('open.spotify.com'))
-    const ws = new WebSocket(page.webSocketDebuggerUrl)
-    await new Promise((y, n) => { ws.onopen = y; ws.onerror = n })
-    for (const [id, [method, params]] of [['Memory.simulatePressureNotification', { level: 'critical' }], ['HeapProfiler.collectGarbage', {}]].entries()) {
-      const answer = new Promise(y => { ws.onmessage = m => y(m.data) })
-      ws.send(JSON.stringify({ id: id + 1, method, params }))
-      console.log(method, String(await answer).slice(0, 200))
-    }
-    ws.close()
-  }
-  return { app, purge, t0, page: shown ? shown[0] - t0 : NaN, shown: shown ? shown[1] - t0 : NaN }
+  return { app, page: shown ? shown[0] - t0 : NaN, shown: shown ? shown[1] - t0 : NaN }
 }
 async function close({ app }) {
   const gone = new Promise(r => app.on('exit', r))
@@ -118,13 +106,6 @@ const middle = l => [...l].sort((a, b) => a - b)[Math.floor(l.length / 2)]
       await sleep(15000)
       const b = processes(run.app.pid)
       const sum = (l, k) => l.reduce((s, p) => s + (p[k] || 0), 0)
-      if (process.env.PURGE && !rust) {
-        await run.purge()
-        await sleep(4000)
-        const c = processes(run.app.pid), t = {}
-        for (const p of c) t[p.type] = Math.round((t[p.type] || 0) + (p.memory || 0))
-        console.log(`run ${name} after giving memory back:`, sum(c, 'memory').toFixed(0), JSON.stringify(t))
-      }
       const types = {}
       for (const p of b) types[p.type] = Math.round((types[p.type] || 0) + (p.memory || 0))
       const r = { page: run.page, shown: run.shown, memory: sum(b, 'memory'), pss: sum(b, 'pss'), start: sum(a, 'cpu'), idle: (sum(b, 'cpu') - sum(a, 'cpu')) / 15 * 100, n: b.length }

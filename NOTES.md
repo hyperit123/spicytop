@@ -7,7 +7,7 @@
 - Extensions: Spicetify wrapper (`vendor/`, patched for the web player) + `ext/bootstrap.js` (finds the web player's platform at runtime, shims `showNotification` / `CosmosAsync`). Loader in `ext-host.js`.
   While an extension is on: page CSP removed, and CORS headers rewritten for the page's requests to other public https hosts.
 
-## Windows and Linux (2026-12-29)
+## Windows and Linux with Electron (2026-12-29; Windows and macOS up to 0.0.4)
 - **Why Windows didn't work:** no signed Windows build existed. The VMP signature (`<exe>.sig`) covers the .exe itself, `vmp-sign` called
   `python3` (on Windows usually a Microsoft Store stub), and the only packager was the Mac shell script. castlabs releases from
   December 2026 on, ours included, ship without any signature, so an unsigned start always fails.
@@ -24,7 +24,7 @@
 - `scripts/smoke.js` tests a build with a temporary profile, including the licence from castlabs' VMP Lab. DevTools key events don't
   trigger app shortcuts, so it sends them from the main process over `--inspect`.
 - Tested on macOS: source, `dist/spicytop.app`, and the Windows/Linux code paths with `process.platform` faked.
-- Tested on real Windows, Linux and macOS machines by `.github/workflows/`: `build.yml` (own builds) and `test-release.yml` (the published files).
+- Tested on real machines by `.github/workflows/`: `build.yml` (own Linux builds), `tauri.yml` (Windows and macOS) and `test-release.yml` (the published files).
 
 ## Updates (`updater.js`, 2026-12-29)
 - Same flow as DashHub: background check and download, then "Restart to update". DashHub uses Tauri's updater; the Electron counterpart
@@ -42,8 +42,8 @@
 - `original-fs`, because Electron's `fs` treats the `app.asar` in the new version as a folder.
 - Tested for real: a build calling itself 0.0.1 updated to the public 0.0.2 on macOS, Linux and Windows, and kept its cookies (macOS). Offline, rate limit, wrong or changed file,
   lost connection and a write-protected folder all leave the old version running (macOS).
-- `scripts/update-test.js <app>` lets an installed copy with a lower version number update to the newest release. `test-update.yml` does that on
-  Windows, macOS and Linux (x64 and ARM, .deb and AppImage) with a build that calls itself 0.0.1, by hand or after each release.
+- `scripts/update-test.js <app>` lets an installed older copy update to the newest release. `test-update.yml` does that with the published 0.0.4 on
+  Windows, macOS and Linux (x64 and ARM, .deb and AppImage), by hand or after each release.
 
 ## Login page and "get the app" buttons (0.0.4, 2026-12-29)
 - Every "get the app" button in the web player hangs on one value, `preferredAppToInstall`, which is "none" when the page runs as an installed
@@ -61,6 +61,8 @@
 ## Ads, trackers and privacy (2026-12-29)
 - uBlock Origin Lite itself doesn't run in Electron 45: its service worker stops at the missing `chrome.commands`, and there is no `declarativeNetRequest`
   either, so it loads but blocks nothing. `blocker-rules.js` applies its rule files instead, `blocker.js` connects that to `webRequest.onBeforeRequest`.
+- `npm install` boils the lists down to `vendor/ublock/spotify.txt`: only rules that can apply to Spotify's pages, sorted by domain, so a request looks up its
+  few rules instead of going through all of them (10 ms to load and 0.02 ms per request; it was 64-173 ms and 0.3 ms). Compared with the plain way on 77,000 requests: same answers.
 - Only one `onBeforeRequest` listener can exist per session. Anything else that needs it has to go through `blocker.js`.
 - Left out: rules that change headers or remove tracking parameters, and hiding elements.
 - Audio ads load as `media` and songs through `fetch`, and the lists rely on that difference. If Spotify ever plays songs as plain `media`, they turn into
@@ -103,7 +105,20 @@
 - Releases: push a tag, `release.yml` builds, tests and makes a draft. Linux needs no EVS signature, so nothing needs a Mac or a castlabs account any more.
 
 ## How heavy is it? (measured on GitHub's machines, web player without an account)
-MEASURED
+| | page opens | Spotify shown | own memory |
+|---|---|---|---|
+| Linux, Electron 0.0.4 (3 machines) | 199-260 ms | 1.0-1.2 s | 533-538 MB |
+| Linux, Electron 0.0.5 (same machines) | 209-273 ms | 1.1-1.3 s | 480-524 MB |
+| Windows, Electron (2 runs) | 158-216 ms | 1.0-1.2 s | 278-300 MB |
+| Windows, Rust (2 runs) | 358-507 ms | 1.7-2.0 s | 303-375 MB |
+
+- `scripts/measure.js` does this. Two runs of the same thing easily differ by 50 MB or 0.2 s, so only compare apps that took turns on the same machine. macOS wasn't measured.
+- The Rust app isn't lighter while it runs: WebView2 is Chromium too, and it runs all of uBlock Origin Lite. What it saves is the download (7-9 MB instead of about 120) and the signature.
+- Linux has about 73 MB of drawing without a graphics card in it, which a normal PC doesn't have, and 81 MB for Widevine's own process.
+- Tried on Linux, with nothing to show for it: keeping compiled code sooner (`v8CacheOptions`), `session.preconnect`, `--js-flags=--optimize-for-size`, no spare page process,
+  the network in the main process, and asking Chromium to give memory back (5-10 MB).
+- No other engine for Linux: the CEF builds have no AAC, and WebKitGTK has no Widevine.
+- The store's page goes away a minute after it's closed (`store-view.js`), unless there's unsaved CSS in it.
 
 ## Open bugs
 

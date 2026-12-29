@@ -1,7 +1,7 @@
 # spicytop in Rust
 
 spicytop for Windows and macOS, in the browser engine that these systems already have (WebView2 and WKWebView) instead of a Chromium of its own.
-That makes the download about twenty times smaller, and it needs no playback signature: the systems' engines have one.
+That makes the download 7 to 9 MB instead of about 120, and it needs no playback signature: the systems' engines have one.
 Not for Linux: the engine there (WebKitGTK) has no DRM, so Linux has the Electron app in the main folder.
 
 To see whether the DRM works on your computer: menu → **Test playback** adds a panel that says so while a song plays; choose it again to remove it.
