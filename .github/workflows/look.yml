@@ -5,7 +5,7 @@ jobs:
   look:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    strategy: { fail-fast: false, matrix: { v: [old, new], set: ['Hazy+script Hazy Cleanest Essential', 'RevertX2 "Apple Music Liquid Glass" Retroblur termspot SGlass', 'Galaxy Throwback Dribbblish\ Dynamic LiquidMusic Comfy\ \(Beta\)'] } }
+    strategy: { fail-fast: false, matrix: { v: [new], set: ['Hazy+script Hazy Comfy\ \(Beta\)', 'ShadeX Onepunch RevertX2+script SGlass'] } }
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }

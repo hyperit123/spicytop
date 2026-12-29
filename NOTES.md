@@ -195,6 +195,12 @@
 - On a playlist page the rules of the 91 most popular themes that match something went from 5% to 17%, snippets from 8% to 47%. The rest is for other
   pages, states and old Spotify versions, so 100% isn't the goal.
 - `compat()` handles themes that lay out the page grid themselves: the web player has an extra `top-banner` row that they don't know.
+- Themes leave room for the window buttons that Spotify's own window has inside the page on Windows and macOS: Hazy an empty strip of 68 px and a
+  light box in the corner, others alike. spicytop has a normal title bar, so theme CSS and scripts always see the Linux layout (`FRAME`), and
+  `compat()` takes back a tall padding above the top bar.
+- Some themes are one `@import` of the real CSS (Hazy, from jsDelivr). The store fetches that when it installs the theme and once a day after that
+  (`theme-imports.json`), so that it gets translated like other CSS. Before, most of Hazy's rules matched nothing.
+- `npm run test-css` checks all of this without starting the app; `scripts/themes.js` looks for strips and boxes on the real page.
 - Theme scripts are opt-in (`setThemeScripts`) and run through `ext-host.js`. There `document.querySelector` etc. understand the readable names too.
 - `themes/example.css` used to force a dark green background over every theme on each new install. It only has comments now, and `loadThemes` skips the old one.
 - `SPICYTOP_THEMES=1 npm run smoke` tries the most popular themes and all snippets; so does the Build workflow with `themes` ticked.

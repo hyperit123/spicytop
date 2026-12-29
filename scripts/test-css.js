@@ -11,9 +11,10 @@ assert(!never('.spotify__os--is-linux.spotify__container--is-desktop .Root__top-
 assert(!never('.windowsill{color:red}'))
 
 // The empty strip above the top bar
-const strip = s => css.compat([s]).includes('padding-top:0')
+const strip = s => css.compat([s]).includes('padding-top:')
 assert(strip('.Root__top-container {\n  padding-top: max(var(--topbar-height, 68px) / var(--zoom, 1), 8px);\n}'))
 assert(strip('.Root__top-container{gap:0;padding:4rem 8px 8px}'))
+assert(strip('.a, .Root__top-container, .b{padding-top:calc(1px + var(--x, 50px))}'))
 assert(!strip('.Root__top-container{padding:8px 8px 40px !important;gap:8px}'))
 assert(!strip('.Root__top-container{padding:8px !important;gap:64px}'))
 assert(!strip('.Root__top-container .x{padding-top:64px}'))

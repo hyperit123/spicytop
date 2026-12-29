@@ -160,15 +160,24 @@ const end = (s, what, at) => { const i = s.indexOf(what, at); return i < 0 ? s.l
 // The web player's page grid has a banner row above the top bar that the desktop app doesn't. A theme that lays the grid out
 // itself doesn't name that row, and the top bar, which starts in it, ends up off the grid.
 const ownGrid = css => /grid-template(-areas)?\s*:[^;}]*["'][^;}]*\bglobal-nav\b/.test(css) && !/\btop-banner\b/.test(css)
-// On the desktop, the top bar lies over the page's padding at the top. Here it has a row of its own, so a theme that sets that padding
-// makes an empty strip above it.
+// On the desktop, the top bar lies over the page's padding at the top. Here it has a row of its own, so a theme that makes that padding
+// big enough for the bar gets an empty strip above it. The page's own padding there is the gap between the panels.
 const px = v => Math.max(0, ...[...v.matchAll(/([\d.]+)(px|rem)/g)].map(([, n, unit]) => n * (unit === 'rem' ? 16 : 1)))
-const strip = css => [...css.matchAll(/\.Root__top-container\s*\{([^{}]*)\}/g)].some(([, body]) =>
-  [...body.matchAll(/(?:^|[;\s])padding(?:-top|-block|-block-start)?\s*:([^;]*)/g)].some(([, v]) => px(v.trim().split(/\s+(?![^(]*\))/)[0]) >= 32)) // the first value is the top
+const top = v => { // the first of a padding's values
+  let depth = 0
+  for (let i = 0; i < v.length; i++) {
+    if (v[i] === '(') depth++
+    else if (v[i] === ')') depth--
+    else if (!depth && /\s/.test(v[i])) return v.slice(0, i)
+  }
+  return v
+}
+const strip = css => [...css.matchAll(/\.Root__top-container\s*(?:,[^{}]*)?\{([^{}]*)\}/g)].some(([, body]) =>
+  [...body.matchAll(/(?:^|[;\s])padding(?:-top|-block|-block-start)?\s*:([^;]*)/g)].some(([, v]) => px(top(v.trim())) >= 32))
 const compat = sheets => {
   const grid = sheets.some(ownGrid)
   const css = (grid ? '#global-nav-bar{grid-area:global-nav}\n.Root__top-container>div:first-child:empty{display:none}\n' : '') +
-    (!grid && sheets.some(strip) ? '.Root__top-container{padding-top:0!important}\n' : '')
+    (!grid && sheets.some(strip) ? ':root:root:root:root .Root__top-container{padding-top:var(--panel-gap,8px)!important}\n' : '')
   return css && translate('/* spicytop: desktop layout */\n' + css)
 }
 
