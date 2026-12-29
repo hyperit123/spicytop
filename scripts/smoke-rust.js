@@ -73,7 +73,9 @@ const ID = 'smoke/test/ext.js'
 const EXTENSION = `(async () => {
   window.__smoke = { api: typeof Spicetify?.Platform, className: document.querySelector('.main-globalNav-searchSection, .Root__top-container') ? 'found' : 'none' }
   window.__smoke.other = await fetch('https://example.com/').then(async r => r.status + ' ' + (await r.text()).includes('Example Domain'), String)
-  window.__smoke.tracker = await fetch('https://www.google-analytics.com/analytics.js').then(r => 'loaded ' + r.status, () => 'stopped')
+  window.__smoke.tracker = await fetch('https://bat.bing.com/bat.js').then(r => 'loaded ' + r.status, () => 'stopped')
+  // the lists don't stop this one, but put a harmless file of uBlock Origin's in its place
+  window.__smoke.standIn = await fetch('https://www.google-analytics.com/analytics.js').then(r => r.text()).then(t => t.includes('uBlock Origin') ? 'yes' : 'no: ' + t.slice(0, 80), String)
   window.__smoke.done = true
 })()`
 
@@ -89,7 +91,9 @@ async function smoke() {
   check('user agent', !/tauri|wry/i.test(await main('navigator.userAgent')), await main('navigator.userAgent'))
   check('themes folder created', fs.existsSync(path.join(data, 'themes', 'example.css')))
   check('own CSS applied', await until(() => main('window.__spicytopSheets?.length > 1 && document.adoptedStyleSheets.includes(__spicytopSheets[0])'), 10000))
-  check('no "get the app" buttons', await main('![...document.querySelectorAll(\'a[href*="/download"]\')].some(a => a.checkVisibility())'))
+  await sleep(2000) // the top bar comes in parts
+  const getApp = await main("[...document.querySelectorAll('a, button')].filter(e => /^(download|install app)$/i.test(e.textContent.trim()) && e.checkVisibility()).map(e => e.outerHTML.slice(0, 200))")
+  check('no "get the app" buttons', !getApp.length, getApp.length ? getApp : '')
   check('the page can\'t use the store', /not allowed/i.test(await main("__TAURI_INTERNALS__.invoke('store', { name: 'store:state', args: [] })").catch(String)))
   if (!process.env.MOCK) check('no camera, microphone or location', await main("navigator.mediaDevices?.getUserMedia ? navigator.mediaDevices.getUserMedia({ audio: true }).then(() => false, () => true) : true"))
   const drm = `(async () => { for (const [k, type] of [['com.widevine.alpha', 'cenc'], ['com.apple.fps', 'sinf']]) { try {
@@ -139,8 +143,9 @@ async function smoke() {
     check('it can reach other sites', got?.other === '200 true', got?.other)
     if (isWindows) {
       check('blocks ads and trackers', got?.tracker === 'stopped', got?.tracker)
+      check('harmless files in place of some', got?.standIn === 'yes', got?.standIn)
       await store('spictfy.setBlocker(false)')
-      const tracker = "fetch('https://www.google-analytics.com/analytics.js', { mode: 'no-cors' }).then(() => 'loaded', () => 'stopped')"
+      const tracker = "fetch('https://bat.bing.com/bat.js', { mode: 'no-cors' }).then(() => 'loaded', () => 'stopped')"
       check('the switch turns that off', await until(async () => (await main(tracker)) === 'loaded', 10000))
       await store('spictfy.setBlocker(true)')
       check('and on again', await until(async () => (await main(tracker)) === 'stopped', 10000))
@@ -155,7 +160,7 @@ async function smoke() {
     second.kill()
     // castlabs' test page plays DRM content and shows what Widevine's licence server thinks of this app
     await spotifyOpen()
-    await main("void (location.href = 'https://castlabs.github.io/wv-vmp-lab/')")
+    await raw('main', "location.href = 'https://castlabs.github.io/wv-vmp-lab/'; '0'") // main() would wait for an answer from the page that's gone
     await until(() => main("location.host === 'castlabs.github.io' && !!document.getElementById('loadContentBtn')"), 20000)
     await main("void document.getElementById('loadContentBtn').click()")
     const status = await until(() => main("(document.body.innerText.match(/<<[^\\n]*(PLATFORM_\\w+)/) || [])[1]"), 40000)
