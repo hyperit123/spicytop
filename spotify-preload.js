@@ -90,7 +90,7 @@ function ensureButton() {
   }
   btn.dataset.spictfyStore = ''
   btn.setAttribute('aria-label', 'spicytop store')
-  btn.title = 'spicytop store (Ctrl+Shift+S)'
+  btn.title = `spicytop store (${process.platform === 'darwin' ? '⇧⌘S' : 'Ctrl+Shift+S'})`
   btn.addEventListener('click', e => {
     e.preventDefault()
     e.stopPropagation()

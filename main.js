@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, components, ipcMain } = require('electron')
+const { app, BrowserWindow, Menu, ipcMain, nativeTheme, shell } = require('electron')
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
@@ -7,25 +7,51 @@ const store = require('./store')
 const storeView = require('./store-view')
 const extHost = require('./ext-host')
 const lyrics = require('./lyrics')
+const playback = require('./playback')
+
+const SPOTIFY = 'https://open.spotify.com'
+const isMac = process.platform === 'darwin'
 
 // The app used to be called spictfy: keep using that data folder (Spotify login, themes, store) if it exists
 const oldData = path.join(app.getPath('appData'), 'spictfy')
-if (fs.existsSync(oldData)) app.setPath('userData', oldData)
+if (!app.commandLine.hasSwitch('user-data-dir') && fs.existsSync(oldData)) app.setPath('userData', oldData)
+
+// macOS only ever starts an app once; elsewhere a second copy would fight over the same login and cache files.
+// Hand over to the running window instead.
+if (!app.requestSingleInstanceLock()) app.exit(0)
+app.on('second-instance', (e, argv) => {
+  if (!mainWin || mainWin.isDestroyed()) return
+  if (mainWin.isMinimized()) mainWin.restore()
+  mainWin.show()
+  mainWin.focus()
+  if (argv.includes('--store')) storeView.open()
+})
+
+// Windows files the taskbar button and media controls under this id; the installer's shortcut has the same one
+if (process.platform === 'win32') app.setAppUserModelId('app.spicytop')
+
+// Spotify may reject user agents that mention Electron. App-wide, so login popups and workers get it too.
+app.userAgentFallback = app.userAgentFallback.replace(/ (Electron|spicytop|spictfy)\/\S+/gi, '')
 
 const themeDir = () => path.join(app.getPath('userData'), 'themes')
 
 function loadThemes() {
   const dir = themeDir()
-  if (!fs.existsSync(dir)) fs.cpSync(path.join(__dirname, 'themes'), dir, { recursive: true })
+  if (!fs.existsSync(dir)) {
+    // file by file: cpSync can't read out of the packaged app's archive
+    const from = path.join(__dirname, 'themes')
+    fs.mkdirSync(dir, { recursive: true })
+    for (const f of fs.readdirSync(from)) fs.writeFileSync(path.join(dir, f), fs.readFileSync(path.join(from, f)))
+  }
   return fs.readdirSync(dir)
     .filter(f => f.endsWith('.css'))
     .sort()
-    .map(f => fs.readFileSync(path.join(dir, f), 'utf8'))
+    .map(f => fs.readFileSync(path.join(dir, f), 'utf8').replace(/^\uFEFF/, '')) // Notepad's BOM would break the first rule
 }
 
 // Name shown in Spotify Connect: "spicytop (<this computer's name>)" (spotify-preload.js applies it)
 function computerName() {
-  if (process.platform === 'darwin') {
+  if (isMac) {
     try { return execFileSync('scutil', ['--get', 'ComputerName'], { encoding: 'utf8', timeout: 2000 }).trim() } catch {}
   }
   return os.hostname().replace(/\.local$/i, '')
@@ -36,10 +62,17 @@ ipcMain.on('app:deviceName', e => { e.returnValue = deviceName })
 let mainWin = null
 let cssKeys = []
 
+// Title bar and menu follow the theme; macOS keeps following the system
+function matchTitleBar() {
+  if (!isMac) nativeTheme.themeSource = store.activePalette()?.light ? 'light' : 'dark'
+}
+
 // (Re)inject the themes folder + whatever the store has switched on, without reloading the page
 async function applyCss() {
   if (!mainWin || mainWin.isDestroyed()) return
   const wc = mainWin.webContents
+  matchTitleBar()
+  if (!wc.getURL().startsWith('https:')) return // status.html
   for (const key of cssKeys) await wc.removeInsertedCSS(key).catch(() => {})
   cssKeys = []
   const lyricsCss = fs.readFileSync(path.join(__dirname, 'lyrics.css'), 'utf8') // built-in lyrics view
@@ -61,28 +94,38 @@ function createWindow() {
     width: 1200,
     height: 800,
     title: 'spicytop',
+    backgroundColor: '#121212', // no white flash while loading
     autoHideMenuBar: true,
     icon: path.join(__dirname, 'assets', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'spotify-preload.js') } // adds the store button
   })
   mainWin = win
-  // Spotify may reject user agents that mention Electron
-  win.webContents.userAgent = win.webContents.userAgent
-    .replace(/ (Electron|spicytop|spictfy)\/\S+/gi, '')
   win.webContents.on('did-finish-load', () => {
     cssKeys = [] // a fresh page has none of the old injections
     applyCss()
+    if (!win.webContents.getURL().startsWith(SPOTIFY + '/')) return // not on status.html or the login page
     extHost.onPageLoad(win.webContents).catch(e => console.error('[spictfy] extensions:', e.message))
+  })
+  win.webContents.on('did-fail-load', (e, code, description, url, isMainFrame) => {
+    if (!isMainFrame || code === -3 || !url.startsWith('https:')) return // -3: replaced by another navigation
+    console.error('[spicytop] could not load', url, description)
+    showStatus(win, 'offline')
   })
   // Title bar: "spicytop", or "spicytop — Song • Artist" while something plays, instead of Spotify's page title
   win.on('page-title-updated', (e, title) => {
     e.preventDefault()
     const t = String(title || '').replace(/\s*[|–-]\s*Spotify\b.*$/i, '').trim() // "Flow | Spotify Playlist" -> "Flow"
-    win.setTitle(!t || /^spotify\b/i.test(t) ? 'spicytop' : `spicytop — ${t}`)
+    win.setTitle(!t || /^(spotify|spicytop)\b/i.test(t) ? 'spicytop' : `spicytop — ${t}`)
   })
   win.on('closed', () => { mainWin = null })
-  win.loadURL('https://open.spotify.com')
+  return win
 }
+
+// Failures are handled by did-fail-load
+const showStatus = (win, page) => win.loadFile(path.join(__dirname, 'status.html'), { hash: page }).catch(() => {})
+const loadSpotify = win => win.loadURL(SPOTIFY).catch(() => {})
+
+const toggleLyrics = () => { if (mainWin) mainWin.webContents.send('lyrics:toggle') }
 
 function buildMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
@@ -90,7 +133,10 @@ function buildMenu() {
       label: 'spicytop',
       submenu: [
         { label: 'Theme store', accelerator: 'CmdOrCtrl+Shift+S', click: () => storeView.toggle() },
-        { label: 'Synced lyrics', accelerator: 'CmdOrCtrl+Shift+L', click: () => mainWin && mainWin.webContents.send('lyrics:toggle') },
+        { label: 'Synced lyrics', accelerator: 'CmdOrCtrl+Shift+L', click: toggleLyrics },
+        { label: 'Open themes folder', click: () => shell.openPath(themeDir()) },
+        { type: 'separator' },
+        { label: 'Troubleshooting info…', click: () => mainWin && playback.showReport(mainWin) },
         { type: 'separator' },
         { role: 'quit' }
       ]
@@ -100,20 +146,36 @@ function buildMenu() {
   ]))
 }
 
+// Outside macOS the menu belongs to the window and doesn't reliably get keys while the store view has focus,
+// so catch our own shortcuts in whichever view they land. preventDefault keeps the menu from firing as well.
+if (!isMac) {
+  app.on('web-contents-created', (e, wc) => wc.on('before-input-event', (ev, k) => {
+    if (k.type !== 'keyDown' || !k.control || !k.shift || k.alt || k.meta) return
+    const letter = /^[a-z]$/i.test(k.key) ? k.key : k.code.slice(3) // non-Latin layouts: go by position
+    const run = { s: () => storeView.toggle(), l: toggleLyrics }[letter.toLowerCase()]
+    if (!run) return
+    ev.preventDefault()
+    if (!k.isAutoRepeat) run()
+  }))
+}
+
 app.whenReady().then(async () => {
-  if (process.platform === 'darwin' && app.dock) app.dock.setIcon(path.join(__dirname, 'assets', 'icon.png')) // fire icon in the Dock under `npm start` too
-  // Widevine, needed for playback. Still open the window if the download fails
-  await components.whenReady().catch(e => console.error("Widevine install failed:", e.message))
-  console.log('components:', components.status())
+  if (isMac && app.dock) app.dock.setIcon(path.join(__dirname, 'assets', 'icon.png')) // fire icon in the Dock under `npm start` too
   console.log('themes:', themeDir())
   extHost.setup(() => mainWin)
   lyrics.setup(() => mainWin)
+  playback.setup(() => mainWin)
   storeView.register({
     host: () => mainWin,
     onChange: kind => (kind === 'ext' ? extHost.onChange(mainWin.webContents) : applyCss())
   })
   buildMenu()
-  createWindow()
+  matchTitleBar()
+  const win = createWindow()
+  if (!playback.widevineInstalled()) showStatus(win, 'setup') // the first start downloads it: show that something is happening
+  if (!(await playback.prepare(win)) || win.isDestroyed()) return
+  loadSpotify(win)
+  playback.checkSignature(win)
   if (process.argv.includes('--store')) storeView.open() // npm start -- --store
 })
 

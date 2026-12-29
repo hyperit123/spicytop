@@ -7,6 +7,23 @@
 - Extensions: Spicetify wrapper (`vendor/`, patched for the web player) + `ext/bootstrap.js` (finds the web player's platform at runtime, shims `showNotification` / `CosmosAsync`). Loader in `ext-host.js`.
   While an extension is on: page CSP removed, and CORS headers rewritten for the page's requests to other public https hosts.
 
+## Windows and Linux (2026-12-29)
+- **Why Windows didn't work:** no signed Windows build existed. The VMP signature (`<exe>.sig`) covers the .exe itself, `vmp-sign` called
+  `python3` (on Windows usually a Microsoft Store stub), and the only packager was the Mac shell script. castlabs releases from
+  December 2026 on, ours included, ship without any signature, so an unsigned start always fails.
+- `electron-builder.js` + `scripts/vmp.js` now build and sign everything from one Mac. Signing runs in `afterSign` on Windows (after the
+  icon/name edit) and `afterPack` on macOS (before code signing). `disableAsarIntegrity` keeps the .exe identical between code changes,
+  so EVS answers from its local cache instead of a 240 MB upload. Don't set fuses: EVS only signs builds with castlabs' fixed set.
+- App fixes: single-instance lock (a second copy fights over the shared profile; macOS prevents that by itself), AppUserModelID, dark title bar,
+  shortcuts caught in `before-input-event` (the window menu doesn't get keys from the store view), Chrome user agent app-wide,
+  BOM-safe themes, themes seeded without `cpSync` (can't read the asar), setup/offline page (`status.html`), Widevine retry dialog.
+- Linux loads Widevine only at startup, so `playback.js` restarts the app once after the first install.
+- `playback.js` warns when the build is unsigned or the licence server answers 403, and makes the Troubleshooting info text.
+- `scripts/smoke.js` tests a build with a temporary profile, including the licence from castlabs' VMP Lab. DevTools key events don't
+  trigger app shortcuts, so it sends them from the main process over `--inspect`.
+- Tested on macOS: source, `dist/spicytop.app`, and the Windows/Linux code paths with `process.platform` faked.
+- **Not tested: a real Windows or Linux machine.** `.github/workflows/build.yml` does that once pushed.
+
 ## Open bugs
 
 ### Audio cuts out / songs skip: CAUSE FOUND (2026-12-23, macOS)
@@ -70,9 +87,6 @@
 ## Known noise (harmless)
 - `No registration was found for token 'Cosmos'`: the wrapper's Cosmos proxy, not on the web player.
 - 404s on `timesynced-text-distribution/.../spotify:episode:*`: Spotify's own, episodes without transcripts.
-
-## Not tested
-- Ctrl+Shift+S accelerator (the button and `npm start -- --store` work).
 
 ## Theme consistency
 - Cause 1: `insertCSS` ranks below the page's own stylesheets, so themes lost every specificity tie to Spotify. `applyCss` now also adds the CSS as adopted stylesheets, which rank above. `insertCSS` stays because adopted sheets ignore `@import`.

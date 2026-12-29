@@ -1,0 +1,32 @@
+<!doctype html>
+<!-- What the window shows when Spotify can't be: #setup while Widevine downloads on the first start, #offline when the page won't load -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>spicytop</title>
+  <style>
+    html { color-scheme: dark; }
+    body { margin: 0; height: 100vh; display: grid; place-content: center; justify-items: center; gap: 12px; text-align: center;
+      background: #121212; color: #e8e8e8; font: 15px/1.5 "Segoe UI", system-ui, sans-serif; }
+    h1 { margin: 0; font-size: 22px; }
+    p { margin: 0; color: #b3b3b3; }
+    button { margin-top: 8px; border: 0; border-radius: 20px; padding: 10px 24px; background: #1db954; color: #000; font: inherit; font-weight: 600; cursor: pointer; }
+    body > div { display: none; }
+    body.setup #setup, body.offline #offline { display: contents; }
+  </style>
+</head>
+<body>
+  <div id="setup"><h1>Setting up spicytop…</h1><p>Downloading what Spotify needs to play songs. This only happens once.</p></div>
+  <div id="offline"><h1>Can't reach Spotify</h1><p>Check your internet connection.</p><button>Try again</button></div>
+  <script>
+    const show = () => { document.body.className = location.hash.slice(1) }
+    const retry = () => { location.href = 'https://open.spotify.com' }
+    const retryOffline = () => { if (location.hash === '#offline') retry() }
+    show()
+    addEventListener('hashchange', show)
+    addEventListener('online', retryOffline)
+    document.querySelector('button').addEventListener('click', retry)
+    if (performance.getEntriesByType('navigation')[0]?.type === 'reload') retryOffline() // Ctrl+R / Cmd+R
+  </script>
+</body>
+</html>

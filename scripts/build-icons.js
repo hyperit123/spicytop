@@ -1,4 +1,5 @@
-// Renders assets/icon.svg to assets/icon.png (1024 px) and assets/icon.ico (16-256 px), using Electron's renderer.
+// Renders assets/icon.svg to assets/icon.png (1024 px), assets/icon.ico (16-256 px, Windows) and assets/linux/ (one PNG per
+// size: Linux desktops ignore a lone 1024 px icon), using Electron's renderer.
 // Run: npm run icons   (then `npm run mac-app` to put it in dist/spicytop.app)
 const { app, BrowserWindow } = require('electron')
 const fs = require('fs')
@@ -7,6 +8,7 @@ const path = require('path')
 const assets = path.join(__dirname, '..', 'assets')
 const SIZE = 1024
 const ICO_SIZES = [16, 24, 32, 48, 64, 128, 256]
+const LINUX_SIZES = [16, 32, 48, 64, 128, 256, 512]
 
 // ICO file whose entries are PNGs (supported since Windows Vista)
 function ico(pngs) {
@@ -44,8 +46,11 @@ app.whenReady().then(async () => {
   let img = await win.webContents.capturePage({ x: 0, y: 0, width: SIZE, height: SIZE })
   if (img.getSize().width !== SIZE) img = img.resize({ width: SIZE, height: SIZE, quality: 'best' })
   fs.writeFileSync(path.join(assets, 'icon.png'), img.toPNG())
-  const pngs = ICO_SIZES.map(size => ({ size, data: img.resize({ width: size, height: size, quality: 'best' }).toPNG() }))
+  const png = size => img.resize({ width: size, height: size, quality: 'best' }).toPNG()
+  const pngs = ICO_SIZES.map(size => ({ size, data: png(size) }))
   fs.writeFileSync(path.join(assets, 'icon.ico'), ico(pngs))
-  console.log('wrote assets/icon.png and assets/icon.ico')
+  fs.mkdirSync(path.join(assets, 'linux'), { recursive: true })
+  for (const size of LINUX_SIZES) fs.writeFileSync(path.join(assets, 'linux', `${size}x${size}.png`), png(size))
+  console.log('wrote assets/icon.png, assets/icon.ico and assets/linux/')
   app.quit()
 })

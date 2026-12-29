@@ -1,0 +1,58 @@
+# Installs the published installers on real machines and starts them (scripts/smoke.js), playback signature included.
+# Runs by itself when a release is published; run it by hand for an older one.
+name: Test release
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag: { description: Release tag, required: true }
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, file: '*-win-x64.exe' }
+          - { os: windows-11-arm, file: '*-win-arm64.exe' }
+          - { os: macos-latest, file: '*-mac-arm64.dmg' }
+          - { os: ubuntu-latest, file: '*-linux-amd64.deb' }
+          - { os: ubuntu-24.04-arm, file: '*-linux-arm64.deb' }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag || github.event.release.tag_name }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: gh release download "$TAG" -p '${{ matrix.file }}' -D dl
+      - name: Install (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Start-Process (Get-ChildItem dl\*.exe).FullName -ArgumentList '/S' -Wait
+          "APP=$env:LOCALAPPDATA\Programs\spicytop\spicytop.exe" >> $env:GITHUB_ENV
+      - name: Install (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          hdiutil attach dl/*.dmg -nobrowse -mountpoint /tmp/spicytop-dmg
+          cp -R /tmp/spicytop-dmg/spicytop.app "$RUNNER_TEMP/"
+          echo "APP=$RUNNER_TEMP/spicytop.app/Contents/MacOS/spicytop" >> "$GITHUB_ENV"
+      - name: Install (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y ./dl/*.deb xvfb
+          echo "APP=/opt/spicytop/spicytop" >> "$GITHUB_ENV"
+      - name: Start the app
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then env -u CI xvfb-run -a node scripts/smoke.js "$APP" # -u CI: keep the sandbox on, as for a user
+          else node scripts/smoke.js "$APP"; fi
