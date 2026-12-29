@@ -173,7 +173,7 @@ const top = v => { // the first of a padding's values
   return v
 }
 const strip = css => [...css.matchAll(/\.Root__top-container\s*(?:,[^{}]*)?\{([^{}]*)\}/g)].some(([, body]) =>
-  [...body.matchAll(/(?:^|[;\s])padding(?:-top|-block|-block-start)?\s*:([^;]*)/g)].some(([, v]) => px(top(v.trim())) >= 32))
+  [...body.matchAll(/(?:^|[;\s])padding(?:-top|-block|-block-start)?\s*:([^;]*)/g)].some(([, v]) => px(top(v.trim())) >= 24))
 const compat = sheets => {
   const grid = sheets.some(ownGrid)
   const css = (grid ? '#global-nav-bar{grid-area:global-nav}\n.Root__top-container>div:first-child:empty{display:none}\n' : '') +
