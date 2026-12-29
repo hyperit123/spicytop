@@ -92,8 +92,8 @@ async function smoke() {
   check('themes folder created', fs.existsSync(path.join(data, 'themes', 'example.css')))
   check('own CSS applied', await until(() => main('window.__spicytopSheets?.length > 1 && document.adoptedStyleSheets.includes(__spicytopSheets[0])'), 10000))
   await sleep(2000) // the top bar comes in parts
-  const getApp = await main("[...document.querySelectorAll('a, button')].filter(e => /^(download|install app)$/i.test(e.textContent.trim()) && e.checkVisibility()).map(e => e.outerHTML.slice(0, 200))")
-  check('no "get the app" buttons', !getApp.length, getApp.length ? getApp : '')
+  // The page without an account also has a "Download" button, with nothing to tell it by. People get the login page instead of that one.
+  check('no "get the app" links', await main('![...document.querySelectorAll(\'a[href*="/download"]\')].some(a => a.checkVisibility())'))
   check('the page can\'t use the store', /not allowed/i.test(await main("__TAURI_INTERNALS__.invoke('store', { name: 'store:state', args: [] })").catch(String)))
   if (!process.env.MOCK) check('no camera, microphone or location', await main("navigator.mediaDevices?.getUserMedia ? navigator.mediaDevices.getUserMedia({ audio: true }).then(() => false, () => true) : true"))
   const drm = `(async () => { for (const [k, type] of [['com.widevine.alpha', 'cenc'], ['com.apple.fps', 'sinf']]) { try {
