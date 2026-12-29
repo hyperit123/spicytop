@@ -34,12 +34,12 @@ jobs:
       fail-fast: false
       matrix:
         run:
-          - debug-blocker.js APP 9301 closed ext 35 40 45 50
-          - debug-blocker.js APP 9302 closed noext 35 40 45 50
-          - debug-blocker.js APP - closed ext 35 40 45 50
-          - debug-blocker.js APP - open ext 35 40 45 50
-          - debug-blocker.js APP - closed ext 0 0.3 0.6 1 0 0.3 0.6 1 0 0.3 0.6 1 0 0.3 0.6 1
-          - debug-blocker.js APP - closed ext 22 24 26 28 30 32
+          - debug-blocker.js APP 9301 closed ext 35 45 40
+          - debug-blocker.js APP 9302 closed noext 35 45 40
+          - debug-blocker.js APP - closed ext 35 45 60
+          - debug-blocker.js APP - open ext 35 45 60
+          - debug-blocker.js APP - closed ext 0 0.3 0.6 1 0 0.3 0.6 1 28 30 31
+          - debug-blocker.js APP - closed off
           - smoke-rust.js APP 1
           - smoke-rust.js APP 2
           - smoke-rust.js APP 3

@@ -17,49 +17,43 @@ fn with(view: &Webview, what: &'static str, f: impl FnOnce(ICoreWebView2) -> Res
     });
 }
 
-/// Switches the extension on or off. Loads it first if this profile doesn't have it yet: that takes a while, and doing it again under an
-/// open page can leave that page hanging. `done` hears whether it worked.
-pub fn blocker(view: &Webview, dir: &Path, on: bool, done: impl Fn(bool) + Clone + Send + 'static) {
+/// Gets uBlock Origin Lite running and tells its id. Only for when no page is open yet: loading, disabling or enabling it later can stop all
+/// requests of an open page for good (that happens once Chromium has put the extension's background part to sleep, after 30 seconds).
+pub fn load_blocker(view: &Webview, dir: &Path, done: impl Fn(Result<String>) + Clone + Send + 'static) {
     let dir = HSTRING::from(dir.as_os_str());
     let _ = view.with_webview(move |w| {
-        let report = {
-            let done = done.clone();
-            move |result: Result<()>| {
-                if let Err(e) = &result {
-                    eprintln!("[spicytop] uBlock Origin Lite: {e}");
-                }
-                done(result.is_ok());
-            }
-        };
-        let failed = report.clone();
+        let failed = done.clone();
         let start = || unsafe {
             let profile: ICoreWebView2Profile7 = w.controller().CoreWebView2()?.cast::<ICoreWebView2_13>()?.Profile()?.cast()?;
             let to = profile.clone();
             let listed = ProfileGetBrowserExtensionsCompletedHandler::create(Box::new(move |_, list| {
-                let failed = report.clone();
+                let failed = done.clone();
                 let next = match list.and_then(|l| ublock(&l).ok().flatten()) {
-                    Some(extension) => switch(&extension, on, report),
-                    None if !on => Ok(report(Ok(()))),
+                    Some(extension) => enable(&extension, done),
                     None => {
-                        let loaded = ProfileAddBrowserExtensionCompletedHandler::create(Box::new(move |result, _| {
-                            report(result);
+                        let loaded = ProfileAddBrowserExtensionCompletedHandler::create(Box::new(move |result, extension| {
+                            done(result.and_then(|_| id_of(&extension.ok_or_else(windows::core::Error::empty)?)));
                             Ok(())
                         }));
                         to.AddBrowserExtension(&dir, &loaded)
                     }
                 };
-                if next.is_err() {
-                    failed(next);
+                if let Err(e) = next {
+                    failed(Err(e));
                 }
                 Ok(())
             }));
             profile.GetBrowserExtensions(&listed)
         };
-        let started = start();
-        if started.is_err() {
-            failed(started);
+        if let Err(e) = start() {
+            failed(Err(e));
         }
     });
+}
+unsafe fn id_of(extension: &ICoreWebView2BrowserExtension) -> Result<String> {
+    let mut id = PWSTR::null();
+    extension.Id(&mut id)?;
+    Ok(take_pwstr(id))
 }
 unsafe fn ublock(list: &ICoreWebView2BrowserExtensionList) -> Result<Option<ICoreWebView2BrowserExtension>> {
     let mut count = 0;
@@ -74,17 +68,18 @@ unsafe fn ublock(list: &ICoreWebView2BrowserExtensionList) -> Result<Option<ICor
     }
     Ok(None)
 }
-unsafe fn switch(extension: &ICoreWebView2BrowserExtension, on: bool, report: impl Fn(Result<()>) + 'static) -> Result<()> {
-    let mut now = Default::default();
-    extension.IsEnabled(&mut now)?;
-    if now.as_bool() == on {
-        return Ok(report(Ok(())));
+/// It's only ever disabled by an older version of this app
+unsafe fn enable(extension: &ICoreWebView2BrowserExtension, done: impl Fn(Result<String>) + 'static) -> Result<()> {
+    let (mut on, id) = (Default::default(), id_of(extension)?);
+    extension.IsEnabled(&mut on)?;
+    if on.as_bool() {
+        return Ok(done(Ok(id)));
     }
-    let switched = BrowserExtensionEnableCompletedHandler::create(Box::new(move |result| {
-        report(result);
+    let enabled = BrowserExtensionEnableCompletedHandler::create(Box::new(move |result| {
+        done(result.map(|_| id.clone()));
         Ok(())
     }));
-    extension.Enable(on, &switched)
+    extension.Enable(true, &enabled)
 }
 
 /// Extensions load code from other hosts, which Spotify's Content-Security-Policy forbids. From the next page load.

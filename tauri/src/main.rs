@@ -168,13 +168,58 @@ fn load_themes(app: &App) -> Res<Vec<String>> {
 }
 
 // ---------- ads and trackers: uBlock Origin Lite itself, as an extension in WebView2, and its lists in WebKit's own filtering ----------
+/// Does what the setting says. Waits for that, so never call it on the main thread.
 #[cfg(target_os = "macos")]
-use webkit::blocker as switch_blocker;
+fn apply_blocker(app: &AppHandle) -> Res<()> {
+    static ONE: Mutex<()> = Mutex::new(());
+    let _one_at_a_time = ONE.lock().unwrap();
+    let (Some(dir), Some(view)) = (blocker_dir(app), main_view(app)) else { return Ok(()) };
+    let (done, wait) = std::sync::mpsc::channel();
+    webkit::blocker(&view, &dir, *app.state::<App>().blocker.lock().unwrap(), move |ok| done.send(ok).unwrap_or(()));
+    if wait.recv_timeout(Duration::from_secs(20))? { Ok(()) } else { Err("the ad and tracker blocker didn't start".into()) }
+}
+/// The extension stays loaded, and gets told to filter or not by a page of its own: see webview2::load_blocker
 #[cfg(windows)]
-use webview2::blocker as switch_blocker;
+fn apply_blocker(app: &AppHandle) -> Res<()> {
+    static ID: Mutex<Option<String>> = Mutex::new(None); // also lets only one run at a time
+    let (state, mut id) = (app.state::<App>(), ID.lock().unwrap());
+    let (Some(dir), Some(view), Some(window)) = (blocker_dir(app), main_view(app), app.get_window("main")) else { return Ok(()) };
+    if id.is_none() {
+        let (done, wait) = std::sync::mpsc::channel();
+        webview2::load_blocker(&view, &dir, move |result| done.send(result.map_err(|e| e.to_string())).unwrap_or(()));
+        *id = Some(wait.recv_timeout(Duration::from_secs(20))??);
+    }
+    // After quick clicks, only the last one counts
+    let (on, file) = (*state.blocker.lock().unwrap(), state.user_data.join("blocker.json"));
+    let applied = json!({ "on": on, "applied": true }).to_string();
+    if fs::read_to_string(&file).is_ok_and(|t| t == applied) {
+        return Ok(());
+    }
+    let level = if on { 2 } else { 0 }; // "optimal", its default, or "no filtering"
+    let (done, wait) = std::sync::mpsc::channel();
+    let url = WebviewUrl::External(format!("chrome-extension://{}/web_accessible_resources/noop.html", id.as_deref().unwrap_or_default()).parse()?);
+    let ask = format!(
+        "addEventListener('load', () => chrome.runtime.sendMessage({{ what: 'setDefaultFilteringMode', level: {level} }}).then(l => {{ document.title = 'level ' + l }}, e => {{ document.title = 'level: ' + e }}))"
+    );
+    let page = tauri::webview::WebviewBuilder::new("ublock", url).initialization_script(ask).browser_extensions_enabled(true).on_document_title_changed(move |_, title| {
+        if title.starts_with("level") {
+            let _ = done.send(title);
+        }
+    });
+    #[cfg(feature = "smoke")]
+    let page = page.additional_browser_args(&test_options());
+    let page = window.add_child(page, tauri::PhysicalPosition::new(-9, -9), tauri::PhysicalSize::new(1u32, 1u32))?;
+    let answer = page.hide().map_err(|e| e.to_string()).and_then(|_| wait.recv_timeout(Duration::from_secs(15)).map_err(|e| e.to_string()));
+    page.close()?;
+    if answer? != format!("level {level}") {
+        return Err("uBlock Origin Lite didn't answer".into());
+    }
+    fs::create_dir_all(&state.user_data)?;
+    Ok(fs::write(file, applied)?)
+}
 #[cfg(target_os = "linux")]
-fn switch_blocker(_: &Webview, _: &std::path::Path, _: bool, done: impl Fn(bool)) {
-    done(false)
+fn apply_blocker(_: &AppHandle) -> Res<()> {
+    Ok(())
 }
 fn blocker_dir(app: &AppHandle) -> Option<PathBuf> {
     let (dir, file) = if cfg!(windows) { ("ublock", "manifest.json") } else { ("webkit", "rules.json") };
@@ -190,9 +235,7 @@ fn set_blocker(app: &AppHandle, on: bool) -> Res<Value> {
     *state.blocker.lock().unwrap() = on;
     fs::create_dir_all(&state.user_data)?;
     fs::write(state.user_data.join("blocker.json"), json!({ "on": on }).to_string())?;
-    if let (Some(dir), Some(view)) = (blocker_dir(app), main_view(app)) {
-        switch_blocker(&view, &dir, on, |_| {});
-    }
+    apply_blocker(app)?;
     Ok(blocker_view(app))
 }
 
@@ -616,18 +659,14 @@ fn setup(app: &AppHandle) -> Res<()> {
     let app = app.clone();
     thread::spawn(move || {
         allow_extensions(&app);
+        #[cfg(windows)]
         if let Some(view) = main_view(&app) {
-            #[cfg(windows)]
-            {
-                let handle = app.clone();
-                webview2::watch(&view, move || show_offline(&handle));
-            }
-            if let Some(dir) = blocker_dir(&app) {
-                let on = *app.state::<App>().blocker.lock().unwrap();
-                let (done, wait) = std::sync::mpsc::channel();
-                switch_blocker(&view, &dir, on, move |_| done.send(()).unwrap_or(()));
-                let _ = wait.recv_timeout(Duration::from_secs(20)); // or the first page loads without it
-            }
+            let handle = app.clone();
+            webview2::watch(&view, move || show_offline(&handle));
+        }
+        // waits, or the first page loads without it
+        if let Err(e) = apply_blocker(&app) {
+            eprintln!("[spicytop] blocking ads and trackers: {e}");
         }
         open_spotify(&app, SPOTIFY);
         if has_arg("--store") {

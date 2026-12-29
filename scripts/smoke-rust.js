@@ -160,6 +160,8 @@ async function smoke() {
     if (!isLinux) {
       check('blocks ads and trackers', got?.tracker === 'stopped', got?.tracker)
       if (isWindows) check('harmless files in place of some', got?.standIn === 'yes', got?.standIn)
+      // Chromium puts uBlock's background part to sleep after 30 seconds. Disabling the extension then once stopped all of Spotify's requests.
+      if (isWindows) await sleep(40000)
       await store('spictfy.setBlocker(false)')
       const tracker = "fetch('https://bat.bing.com/bat.js', { mode: 'no-cors' }).then(() => 'loaded', () => 'stopped')"
       check('the switch turns that off', await until(async () => (await main(tracker)) === 'loaded', 10000))
@@ -167,6 +169,8 @@ async function smoke() {
       check('and on again', await until(async () => (await main(tracker)) === 'stopped', 10000))
       for (let i = 0; i < 6; i++) await store(`spictfy.setBlocker(${i % 2 === 1})`)
       check('also after flipping it six times quickly', await until(async () => (await main(tracker)) === 'stopped', 10000))
+      await raw('main', "window.__old = true; location.reload(); '0'")
+      check('Spotify still loads after that', await until(() => main('!window.__old'), 20000) && await spotifyOpen())
     }
   }
   await store(`spictfy.removeExtension('${ID}')`)
