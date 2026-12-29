@@ -11,7 +11,7 @@
 - **Why Windows didn't work:** no signed Windows build existed. The VMP signature (`<exe>.sig`) covers the .exe itself, `vmp-sign` called
   `python3` (on Windows usually a Microsoft Store stub), and the only packager was the Mac shell script. castlabs releases from
   December 2026 on, ours included, ship without any signature, so an unsigned start always fails.
-- `electron-builder.js` + `scripts/vmp.js` now build and sign everything from one Mac. Signing runs in `afterSign` on Windows (after the
+- `electron-builder.cjs` (as `.js`, Windows ran the config itself instead of the command) + `scripts/vmp.js` now build and sign everything from one Mac. Signing runs in `afterSign` on Windows (after the
   icon/name edit) and `afterPack` on macOS (before code signing). `disableAsarIntegrity` keeps the .exe identical between code changes,
   so EVS answers from its local cache instead of a 240 MB upload. Don't set fuses: EVS only signs builds with castlabs' fixed set.
 - App fixes: single-instance lock (a second copy fights over the shared profile; macOS prevents that by itself), AppUserModelID, dark title bar,

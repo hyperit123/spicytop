@@ -1,3 +1,4 @@
+// Not named .js: Windows would run that file instead of the electron-builder command.
 // Installers for every desktop OS: `npm run dist` for this one, `npm run dist:all` for all of them. Output: release/
 // Windows and macOS builds must be VMP-signed (scripts/vmp.js), or Spotify refuses to play. The signature covers the
 // finished executable, so the order matters: before code signing on macOS, after the icon/name edit on Windows.
@@ -21,7 +22,7 @@ module.exports = {
   disableAsarIntegrity: true, // it would put a hash of our code in the .exe: a new VMP signature for every change
   publish: null,
   files: [
-    '*.js', '*.css', '*.html', '!electron-builder.js',
+    '*.js', '*.css', '*.html',
     'ext/**', 'store/**', 'themes/**', 'vendor/**', 'assets/icon.png', 'assets/icon.ico', 'LICENSE'
   ],
   artifactName: '${productName}-${version}-${os}-${arch}.${ext}',

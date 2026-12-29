@@ -2,7 +2,7 @@
 // Widevine on Linux has no VMP. Works from any OS for any OS (a Mac can sign the Windows build).
 //   npm run vmp-sign                  signs the Electron that `npm start` uses
 //   node scripts/vmp.js <dir> [name]  signs the .app/.exe called <name> in <dir>
-// electron-builder.js uses sign() for the installers.
+// electron-builder.cjs uses sign() for the installers.
 const { spawnSync } = require('child_process')
 const path = require('path')
 
