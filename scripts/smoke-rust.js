@@ -126,10 +126,10 @@ async function smoke() {
   await main(key('s'))
   check('Ctrl+Shift+S opens the store', await until(() => store('!!window.spictfy && document.querySelectorAll("#grid .card").length > 10'), 60000), await store('document.querySelector("#msg").textContent').catch(String))
   if (!isLinux) {
-    // outerHeight - innerHeight: the title bar
-    const where = "(r => [r.x, r.y + outerHeight - innerHeight, r.width, r.height].map(Math.round))(document.querySelector('main').getBoundingClientRect())"
-    // Windows only tells the size. macOS also tells the place, which was wrong once.
-    const [view, area] = [isWindows ? await store('[innerWidth, innerHeight]') : await raw('place', ''), (await main(where)).slice(isWindows ? 2 : 0)]
+    // Windows only tells the size. macOS also tells the place in the window, which was wrong once: there, the title bar comes on top.
+    const area = await main("(r => [r.x, r.y, r.width, r.height].map(Math.round))(document.querySelector('main').getBoundingClientRect())")
+    const view = isWindows ? [area[0], area[1], ...await store('[innerWidth, innerHeight]')] : await raw('place', '')
+    if (!isWindows) area[1] += view.pop() - await main('innerHeight')
     check('it covers the centre area', view.every((v, i) => Math.abs(v - area[i]) < 4), { view, area })
   }
   const card = '[...document.querySelectorAll("#grid .card")].find(c => !/script/.test(c.querySelector(".meta").textContent))'

@@ -9,7 +9,7 @@ async function round(n, ext) {
     fs.writeFileSync(path.join(data, 'store', 'state.json'), JSON.stringify({ theme: null, snippets: {}, extensions: { 'smoke/test/ext.js': { id: 'smoke/test/ext.js', name: 'smoke', enabled: true } } }))
     fs.writeFileSync(path.join(data, 'store', 'ext-smoke_test_ext.js.js'), 'window.__smoke = 1')
   }
-  const app = spawn(path.resolve(process.argv[2]), ['--no-login'], { env: { ...process.env, SPICYTOP_DATA: data, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` } })
+  const app = spawn(path.resolve(process.argv[2]), ['--no-login'], { env: { ...process.env, SPICYTOP_DATA: data, SPICYTOP_BROWSER: `--remote-debugging-port=${port}` } })
   app.stderr.on('data', d => say('stderr', String(d).trim())); app.on('exit', c => say('exit', c))
   let rest = ''; const waiting = new Map(); let id = 0
   app.stdout.on('data', d => { const l = (rest + d).split('\n'); rest = l.pop(); for (const x of l) try { const { id, result } = JSON.parse(x); waiting.get(id)?.(result) } catch {} })
@@ -17,14 +17,14 @@ async function round(n, ext) {
   await sleep(9000)
   const targets = () => fetch(`http://127.0.0.1:${port}/json/list`).then(r => r.json())
   let list; for (let i = 0; i < 20 && !list; i++) { list = await targets().catch(() => null); if (!list) await sleep(500) }
-  if (!list) { say('no debugging port'); app.kill(); return }
-  const page = list.find(t => t.url.startsWith('https://open.spotify.com')); say(`round ${n}`, list.map(t => t.type + ' ' + t.url.slice(0, 70)).join(' | '))
-  const ws = new WebSocket(page.webSocketDebuggerUrl); await new Promise(r => { ws.onopen = r }); let k = 0; const open = new Map(), net = new Map()
+  if (!list) say('no debugging port')
+  const page = list?.find(t => t.url.startsWith('https://open.spotify.com')); say(`round ${n}`, (list || []).map(t => t.type + ' ' + t.url.slice(0, 70)).join(' | '))
+  const ws = page ? new WebSocket(page.webSocketDebuggerUrl) : { send() {}, close() {} }; if (page) await new Promise(r => { ws.onopen = r }); let k = 0; const open = new Map(), net = new Map()
   ws.onmessage = m => { const d = JSON.parse(m.data); if (d.id) return open.get(d.id)?.(d.result || d.error); const p = d.params
     if (d.method === 'Network.requestWillBeSent') net.set(p.requestId, p.request.url); if (/loadingFinished|loadingFailed|responseReceived$/.test(d.method)) net.delete(p.requestId)
     if (/crash|Inspector|frameStarted|dialog|Navigated/i.test(d.method)) say('  event', d.method, JSON.stringify(p).slice(0, 150)) }
   const cdp = (method, params = {}) => limit(new Promise(y => { open.set(++k, y); ws.send(JSON.stringify({ id: k, method, params })) }), 5000, method).catch(e => e.message)
-  await cdp('Network.enable'); await cdp('Page.enable'); await cdp('Inspector.enable')
+  if (page) { await cdp('Network.enable'); await cdp('Page.enable'); await cdp('Inspector.enable') }
   const ev = async e => { const r = await cdp('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true }); return typeof r === 'string' ? r : r?.result?.value ?? JSON.stringify(r).slice(0, 150) }
   const f = (u, o = '') => `Promise.race([fetch('${u}', {mode:'no-cors'${o}}).then(()=>'loaded',e=>'stopped'), new Promise(r=>setTimeout(()=>r('PENDING'),3500))])`
   say('extension:', ext, await ev('typeof window.__smoke + typeof window.__spictfyBoot'))

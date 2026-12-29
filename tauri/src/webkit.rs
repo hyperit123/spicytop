@@ -24,14 +24,14 @@ pub fn place(over: &Webview, view: &Webview, rect: [u32; 4]) {
         });
     });
 }
-/// Where a view really is in its window, title bar included: [x, y, width, height]
+/// Where a view really is in its window, title bar included, and the window's height: [x, y, width, height, window height]
 #[cfg(feature = "smoke")]
-pub fn placed(view: &Webview, tell: impl FnOnce([f64; 4]) + Send + 'static) {
+pub fn placed(view: &Webview, tell: impl FnOnce([f64; 5]) + Send + 'static) {
     let _ = view.with_webview(move |w| unsafe {
         let view = &*(w.inner() as *const NSView);
         let r = view.convertRect_toView(view.bounds(), None);
         let height = view.window().map_or(0.0, |w| w.frame().size.height);
-        tell([r.origin.x, height - r.origin.y - r.size.height, r.size.width, r.size.height]);
+        tell([r.origin.x, height - r.origin.y - r.size.height, r.size.width, r.size.height, height]);
     });
 }
 
