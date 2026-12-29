@@ -105,6 +105,8 @@
   falls back to covering the whole window (top bar included) once it has had real bounds. Tested with CDP, all 5 flows OK.
 
 ### Built-in lyrics (added 2026-12-23)
+- Our button is a copy of Spotify's lyrics button, which is greyed out while ours are open. When Spotify redrew the player bar in that
+  state, the new copy stayed greyed out and unclickable. So the copy drops `style`, `disabled` and `aria-disabled`.
 - Any page that opens takes over: `currententrychange` closes the lyrics when the path changes, and `opensCurrentPage()` handles clicks on the page that's already open
   (Home, search, the same playlist in the library), which don't navigate. The store closes on those clicks too.
 - `lyrics.js` (main: LRCLIB `/api/get`, then `/api/search` fallback, in-memory cache), `lyrics.css`, view in `spotify-preload.js`.

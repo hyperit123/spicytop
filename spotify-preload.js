@@ -430,10 +430,9 @@ function ensureLyricsButton() {
   }
   if (!model) return
   const btn = model.cloneNode(false)
-  btn.removeAttribute('data-testid')
-  btn.removeAttribute('id')
-  btn.removeAttribute('disabled')
-  btn.removeAttribute('aria-describedby')
+  // Not the state of the original: Spotify redraws this row now and then, and while our lyrics are open its own button is
+  // greyed out (updateLyricsButton). A copy of that could never be clicked again.
+  for (const a of ['data-testid', 'id', 'disabled', 'aria-disabled', 'aria-describedby', 'style']) btn.removeAttribute(a)
   const svg = model.querySelector('svg')
   const wrap = svg && svg.parentElement !== model ? svg.parentElement.cloneNode(false) : null
   if (wrap) { wrap.append(lyricsIcon(svg)); btn.append(wrap) } else btn.append(lyricsIcon(svg))

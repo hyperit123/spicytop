@@ -88,6 +88,30 @@ async function firstStart() {
   return true
 }
 
+// The player bar only exists with an account, so this brings its own. Spotify redraws the real one now and then, also while
+// the lyrics are open and its own lyrics button is greyed out. Our button must not come back greyed out as well.
+const lyricsTest = `(async () => {
+  const wait = async f => { for (let i = 0; i < 50; i++) { if (f()) return true; await new Promise(r => setTimeout(r, 100)) } return false }
+  const open = () => !!document.querySelector('.stl-view')
+  const button = () => bar.querySelector('[data-spicytop-lyrics]')
+  const bar = document.createElement('div')
+  bar.innerHTML = '<button data-testid="lyrics-button"><svg viewBox="0 0 16 16" width="16" height="16"></svg></button><button></button><button></button>'
+  document.body.append(bar)
+  try {
+    if (!(await wait(button))) return false
+    button().click()
+    if (!(await wait(open))) return false
+    button().remove()
+    if (!(await wait(button))) return false
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    if (!(await wait(() => !open())) || getComputedStyle(button()).pointerEvents === 'none' || button().getAttribute('aria-disabled')) return false
+    button().click()
+    const again = await wait(open)
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    return again && await wait(() => !open())
+  } finally { bar.remove() }
+})()`
+
 async function main() {
   start()
   try {
@@ -106,6 +130,8 @@ async function main() {
     check('Widevine loads', await page.run(`navigator.requestMediaKeySystemAccess('com.widevine.alpha', [{ initDataTypes: ['cenc'],
       audioCapabilities: [{ contentType: 'audio/mp4; codecs="mp4a.40.2"', robustness: 'SW_SECURE_CRYPTO' }] }])
       .then(a => a.createMediaKeys()).then(() => true)`).catch(e => { console.log('    ', e.message); return false }))
+
+    check('the lyrics open again after the player bar is redrawn', await page.run(lyricsTest))
 
     const inMain = await mainProcess()
     // DevTools can't trigger app shortcuts; sendInputEvent takes the same route as a real key press
