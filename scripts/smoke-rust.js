@@ -188,7 +188,7 @@ async function smoke() {
     await until(() => main("location.host === 'castlabs.github.io' && !!document.getElementById('loadContentBtn')"), 20000)
     await main("void document.getElementById('loadContentBtn').click()")
     const status = await until(() => main("(document.body.innerText.match(/<<[^\\n]*(PLATFORM_\\w+)/) || [])[1]"), 40000)
-    check('DRM licence', /^PLATFORM_(SECURE_STORAGE_)?SOFTWARE_VERIFIED$/.test(status), status || 'no answer')
+    check('DRM licence', /^PLATFORM_(SECURE_STORAGE_)?SOFTWARE_VERIFIED$/.test(status), status || `no answer, the page says: ${await main('document.body.innerText.slice(-1500)').catch(e => e.message)}`)
   }
 }
 

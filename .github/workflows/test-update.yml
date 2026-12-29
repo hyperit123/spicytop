@@ -1,5 +1,5 @@
-# Installs copies that call themselves 0.0.1 on real machines and lets them update to the newest release
-# (scripts/update-test.js), then checks the updated app like any other build. Runs by itself when a release is published.
+# Installs the published 0.0.4 on real machines and lets it update itself to the newest release (scripts/update-test.js).
+# Runs by itself when a release is published. tauri.yml and build.yml do the same before publishing, with a stand-in for GitHub.
 name: Test update
 on:
   release:
@@ -10,22 +10,46 @@ permissions:
   contents: read
 
 jobs:
-  windows:
-    uses: ./.github/workflows/test-update-on.yml
-    with:
-      build: windows-latest
-      ext: exe
-      tests: '[{ "os": "windows-latest", "file": "win-x64.exe" }, { "os": "windows-11-arm", "file": "win-arm64.exe" }]'
-  linux:
-    uses: ./.github/workflows/test-update-on.yml
-    with:
-      build: ubuntu-latest
-      ext: '{deb,AppImage}'
-      tests: '[{ "os": "ubuntu-latest", "file": "linux-amd64.deb" }, { "os": "ubuntu-24.04-arm", "file": "linux-arm64.deb" },
-        { "os": "ubuntu-latest", "file": "linux-x86_64.AppImage" }, { "os": "ubuntu-24.04-arm", "file": "linux-arm64.AppImage" }]'
-  mac:
-    uses: ./.github/workflows/test-update-on.yml
-    with:
-      build: macos-latest
-      ext: dmg
-      tests: '[{ "os": "macos-latest", "file": "mac-arm64.dmg" }, { "os": "macos-15-intel", "file": "mac-x64.dmg" }]'
+  update:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, file: win-x64.exe }
+          - { os: windows-11-arm, file: win-arm64.exe }
+          - { os: macos-latest, file: mac-arm64.dmg }
+          - { os: macos-15-intel, file: mac-x64.dmg }
+          - { os: ubuntu-latest, file: linux-amd64.deb }
+          - { os: ubuntu-24.04-arm, file: linux-arm64.deb }
+          - { os: ubuntu-latest, file: linux-x86_64.AppImage }
+          - { os: ubuntu-24.04-arm, file: linux-arm64.AppImage }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env: { GH_TOKEN: "${{ github.token }}" }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: gh release download v0.0.4-beta -p '*-${{ matrix.file }}' -D dl
+      - name: Install
+        run: |
+          case '${{ matrix.file }}' in
+            *.exe) powershell -Command "Start-Process '$(ls dl/*.exe)' /S -Wait"; app="$LOCALAPPDATA/Programs/spicytop/spicytop.exe" ;;
+            *.dmg) hdiutil attach dl/*.dmg -nobrowse -mountpoint /tmp/dmg; cp -R /tmp/dmg/spicytop.app /Applications/; hdiutil detach /tmp/dmg
+              app=/Applications/spicytop.app/Contents/MacOS/spicytop ;;
+            *.deb) sudo apt-get update -qq; sudo apt-get install -y ./dl/*.deb; app=/opt/spicytop/spicytop ;;
+            *.AppImage) app="$HOME/Apps/My spicytop.AppImage"; mkdir ~/Apps; cp dl/*.AppImage "$app"; chmod +x "$app" ;;
+          esac
+          echo "APP=$app" >> "$GITHUB_ENV"
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo apt-get update -qq && sudo apt-get install -y xvfb
+            # nobody is here to type a password, so sudo stands in for the pkexec dialog
+            mkdir "$RUNNER_TEMP/bin"; printf '#!/bin/sh\nexec sudo "$@"\n' > "$RUNNER_TEMP/bin/pkexec"; chmod +x "$RUNNER_TEMP/bin/pkexec"; echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          fi
+      - name: Update
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a node scripts/update-test.js "$APP"; xvfb-run -a node scripts/smoke.js "$APP"
+          else node scripts/update-test.js "$APP"; fi

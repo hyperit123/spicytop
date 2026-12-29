@@ -1,5 +1,6 @@
-# Installs the published installers on real machines and starts them (scripts/smoke.js), playback signature included.
-# Runs by itself when a release is published; run it by hand for an older one.
+# Installs the published files on real machines and starts them. Runs by itself when a release is published; run it by hand for an older one.
+# Linux gets the whole test (scripts/smoke.js). The Rust app for Windows and macOS has no test hooks in the published build,
+# so that one only has to open and stay open, with a picture in the log; tauri.yml has tested the rest.
 name: Test release
 on:
   release:
@@ -36,24 +37,19 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
       - run: gh release download "$TAG" -p '${{ matrix.file }}' -D dl
-      - name: Install (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          Start-Process (Get-ChildItem dl\*.exe).FullName -ArgumentList '/S' -Wait
-          "APP=$env:LOCALAPPDATA\Programs\spicytop\spicytop.exe" >> $env:GITHUB_ENV
-      - name: Install (macOS)
-        if: runner.os == 'macOS'
-        run: |
-          hdiutil attach dl/*.dmg -nobrowse -mountpoint /tmp/spicytop-dmg
-          cp -R /tmp/spicytop-dmg/spicytop.app "$RUNNER_TEMP/"
-          echo "APP=$RUNNER_TEMP/spicytop.app/Contents/MacOS/spicytop" >> "$GITHUB_ENV"
-      - name: Install (Linux)
+      - name: Linux
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq && sudo apt-get install -y ./dl/*.deb xvfb
-          echo "APP=/opt/spicytop/spicytop" >> "$GITHUB_ENV"
-      - name: Start the app
+          xvfb-run -a node scripts/smoke.js /opt/spicytop/spicytop
+      - name: Windows and macOS
+        if: runner.os != 'Linux'
         run: |
-          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a node scripts/smoke.js "$APP"
-          else node scripts/smoke.js "$APP"; fi
+          if [ "$RUNNER_OS" = Windows ]; then
+            powershell -Command "Start-Process '$(ls dl/*.exe)' /S -Wait"; app="$LOCALAPPDATA/spicytop/spicytop.exe"
+          else
+            hdiutil attach dl/*.dmg -nobrowse -mountpoint /tmp/dmg; cp -R /tmp/dmg/spicytop.app /Applications/; app=/Applications/spicytop.app/Contents/MacOS/spicytop
+          fi
+          "$app" --no-login & sleep 40
+          kill -0 $! # still running?
+          scripts/picture.sh

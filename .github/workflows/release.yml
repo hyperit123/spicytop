@@ -1,0 +1,25 @@
+# A new version: change "version" in package.json, then push a tag like v0.0.5-beta. This builds and tests everything and puts the files
+# in a draft release. Publishing that is done by hand, and starts test-release.yml and test-update.yml.
+name: Release
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  rust:
+    uses: ./.github/workflows/tauri.yml
+  linux:
+    uses: ./.github/workflows/build.yml
+  draft:
+    needs: [rust, linux]
+    runs-on: ubuntu-latest
+    env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}", TAG: "${{ github.ref_name }}" }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { pattern: release-*, merge-multiple: true, path: files }
+      - run: |
+          ls -l files; test "$(ls files | wc -l)" = 8
+          gh release create "$TAG" files/* --draft --prerelease --title "$TAG" --notes "Write what's new here."
