@@ -214,8 +214,6 @@ fn apply_blocker(app: &AppHandle) -> Res<()> {
             let _ = done.send(title);
         }
     });
-    #[cfg(feature = "smoke")]
-    let page = page.additional_browser_args(&test_options());
     let page = window.add_child(page, tauri::PhysicalPosition::new(-9, -9), tauri::PhysicalSize::new(1u32, 1u32))?;
     let answer = page.hide().map_err(|e| e.to_string()).and_then(|_| wait.recv_timeout(Duration::from_secs(15)).map_err(|e| e.to_string()));
     page.close()?;
@@ -261,8 +259,6 @@ fn store_view(app: &AppHandle) -> Res<Webview> {
         let window = app.get_window("main").ok_or("no window")?;
         // both views share one browser, so they need the same settings for it
         let view = tauri::webview::WebviewBuilder::new("store", url).initialization_script(page::store()).browser_extensions_enabled(true).background_color(colour).on_navigation(stays);
-        #[cfg(feature = "smoke")]
-        let view = view.additional_browser_args(&test_options());
         let view = window.add_child(view, tauri::PhysicalPosition::new(0, 0), tauri::PhysicalSize::new(1u32, 1u32))?;
         view.hide()?;
         Ok(view)
@@ -551,12 +547,6 @@ fn check_memory(app: &AppHandle) {
     let _ = app;
 }
 
-/// Tauri's own browser options, and those a test adds, like a debugging port
-#[cfg(feature = "smoke")]
-fn test_options() -> String {
-    let own = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required";
-    format!("{own} {}", std::env::var("SPICYTOP_BROWSER").unwrap_or_default())
-}
 /// For scripts/smoke-rust.js: lines like {"id": 1, "view": "main", "js": "…"} on stdin
 #[cfg(feature = "smoke")]
 fn listen_for_tests(app: AppHandle) {
@@ -607,10 +597,7 @@ fn setup(app: &AppHandle) -> Res<()> {
 
     let nav = app.clone();
     let popup = app.clone();
-    let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External("about:blank".parse()?));
-    #[cfg(feature = "smoke")]
-    let window = window.additional_browser_args(&test_options());
-    let window = window
+    let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External("about:blank".parse()?))
         .title("spicytop")
         .inner_size(1200.0, 800.0)
         .background_color(DARK)
