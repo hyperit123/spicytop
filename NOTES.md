@@ -80,6 +80,7 @@
   Reading them in takes a few seconds, once per version. WebKit can block but not replace, so the page puts the silence in place of audio ads
   (`audioAds` in `tauri/src/page/spotify.js`). Checked with WebKitGTK, which has the same engine: `scripts/test-blocker.js`'s addresses all come out right.
 - macOS: the security policy can't be switched off.
+- macOS: Tauri's `set_bounds` puts a view too high by the height of the title bar, so `webkit::place` does it for the store.
 - To check the Mac code on Linux: `cargo check --target x86_64-apple-darwin`, with `CC_x86_64_apple_darwin` set to a script that only creates the output file.
 - WebKitGTK shows its own error page when a load fails, and the webview then gives the address that failed. Ask the page (`location`) instead.
 - It uses the Electron app's data folder, so themes and extensions carry over. It is called `spicytop-rust` until it replaces the Electron builds.

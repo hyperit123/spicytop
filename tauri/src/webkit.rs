@@ -1,10 +1,40 @@
-//! Ads and trackers on macOS: uBlock Origin Lite's lists in the filtering that WebKit has built in (scripts/webkit-rules.js converts them).
+//! What Tauri has no function for on macOS. Ads and trackers: uBlock Origin Lite's lists in the filtering that WebKit has built in
+//! (scripts/webkit-rules.js converts them). And placing one view over another.
 use block2::RcBlock;
 use objc2::{rc::Retained, MainThreadMarker};
-use objc2_foundation::{NSArray, NSError, NSString};
+use objc2_app_kit::NSView;
+use objc2_foundation::{NSArray, NSError, NSPoint, NSRect, NSSize, NSString};
 use objc2_web_kit::{WKContentRuleList, WKContentRuleListStore, WKUserContentController};
 use std::{fs, path::Path};
 use tauri::Webview;
+
+/// Puts a view over a part of the page, given in the page's real pixels. Tauri's set_bounds counts the title bar as part of the page,
+/// so the view ends up too high.
+pub fn place(over: &Webview, view: &Webview, rect: [u32; 4]) {
+    let view = view.clone();
+    let _ = over.with_webview(move |page| {
+        let page = page.inner() as usize; // both live as long as the window
+        let _ = view.with_webview(move |w| unsafe {
+            let (page, view) = (&*(page as *const NSView), &*(w.inner() as *const NSView));
+            let (Some(window), Some(parent)) = (page.window(), view.superview()) else { return };
+            let [x, y, w, h] = rect.map(|v| v as f64 / window.backingScaleFactor());
+            view.setFrame(parent.convertRect_fromView(NSRect::new(NSPoint::new(x, y), NSSize::new(w, h)), Some(page)));
+        });
+    });
+}
+/// Where a view really is on the page: [x, y, width, height]
+#[cfg(feature = "smoke")]
+pub fn placed(over: &Webview, view: &Webview, tell: impl FnOnce([f64; 4]) + Send + 'static) {
+    let view = view.clone();
+    let _ = over.with_webview(move |page| {
+        let page = page.inner() as usize;
+        let _ = view.with_webview(move |w| unsafe {
+            let (page, view) = (&*(page as *const NSView), &*(w.inner() as *const NSView));
+            let r = view.convertRect_toView(view.bounds(), Some(page));
+            tell([r.origin.x, r.origin.y, r.size.width, r.size.height]);
+        });
+    });
+}
 
 /// Switches the lists on or off, from the next request. `done` hears whether that worked.
 pub fn blocker(view: &Webview, dir: &Path, on: bool, done: impl Fn(bool) + Clone + Send + 'static) {

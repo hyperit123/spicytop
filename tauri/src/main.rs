@@ -30,7 +30,7 @@ use store::Store;
 use tauri::{
     menu::{ContextMenu, Menu, MenuItemBuilder, SubmenuBuilder},
     webview::{Color, NewWindowResponse, PageLoadEvent, PermissionResponse},
-    AppHandle, Manager, PhysicalPosition, PhysicalSize, State, Url, Webview, WebviewUrl, WebviewWindowBuilder, WindowEvent,
+    AppHandle, Manager, State, Url, Webview, WebviewUrl, WebviewWindowBuilder, WindowEvent,
 };
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_window_state::StateFlags;
@@ -209,7 +209,7 @@ fn store_view(app: &AppHandle) -> Res<Webview> {
         let window = app.get_window("main").ok_or("no window")?;
         // both views share one browser, so they need the same settings for it
         let view = tauri::webview::WebviewBuilder::new("store", url).initialization_script(page::store()).browser_extensions_enabled(true).background_color(colour).on_navigation(stays);
-        let view = window.add_child(view, PhysicalPosition::new(0, 0), PhysicalSize::new(1u32, 1u32))?;
+        let view = window.add_child(view, tauri::PhysicalPosition::new(0, 0), tauri::PhysicalSize::new(1u32, 1u32))?;
         view.hide()?;
         Ok(view)
     }
@@ -232,9 +232,12 @@ fn open_store(app: &AppHandle) -> Res<()> {
 fn place_store(app: &AppHandle, [x, y, w, h]: [u32; 4]) -> Res<()> {
     let state = app.state::<App>();
     let Some(view) = app.get_webview("store").filter(|_| *state.store_shown.lock().unwrap()) else { return Ok(()) };
-    if !cfg!(target_os = "linux") {
-        view.set_bounds(tauri::Rect { position: PhysicalPosition::new(x, y).into(), size: PhysicalSize::new(w, h).into() })?;
-    }
+    #[cfg(windows)]
+    view.set_bounds(tauri::Rect { position: tauri::PhysicalPosition::new(x, y).into(), size: tauri::PhysicalSize::new(w, h).into() })?;
+    #[cfg(target_os = "macos")]
+    webkit::place(&main_view(app).ok_or("no window")?, &view, [x, y, w, h]);
+    #[cfg(target_os = "linux")]
+    let _ = [x, y, w, h];
     if !state.store_placed.swap(true, SeqCst) {
         if cfg!(target_os = "linux") { view.window().show()? } else { view.show()? }
         view.set_focus()?;
@@ -501,6 +504,11 @@ fn listen_for_tests(app: AppHandle) {
         for line in std::io::stdin().lines().map_while(Result::ok) {
             let Ok(q) = serde_json::from_str::<Value>(&line) else { continue };
             let id = q["id"].clone();
+            #[cfg(target_os = "macos")]
+            if let ("place", Some(page), Some(store)) = (q["view"].as_str().unwrap_or(""), main_view(&app), app.get_webview("store")) {
+                webkit::placed(&page, &store, move |r| println!("{}", json!({ "id": id, "result": json!(r).to_string() })));
+                continue;
+            }
             match app.get_webview(q["view"].as_str().unwrap_or("main")) {
                 Some(v) => drop(v.eval_with_callback(q["js"].as_str().unwrap_or(""), move |r| println!("{}", json!({ "id": id, "result": r })))),
                 None => println!("{}", json!({ "id": id, "result": "null" })),

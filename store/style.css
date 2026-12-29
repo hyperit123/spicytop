@@ -2,6 +2,7 @@
   --main: #121212; --text: #e8e8e8; --subtext: #b3b3b3; --elevated: #1f1f1f; --elevatedHighlight: #2e2e2e;
   --border: #333; --muted: #888; --accent: #1db954; --accentHover: #1ed760; --onAccent: #000;
   color-scheme: dark;
+  scrollbar-color: var(--elevatedHighlight) var(--main); /* on macOS, the page below shows through without this */
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--main); color: var(--text); font: 14px/1.4 "Segoe UI", system-ui, sans-serif; }

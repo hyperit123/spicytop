@@ -73,7 +73,11 @@ const colour = "getComputedStyle(document.documentElement).getPropertyValue('--s
 // A stand-in for an extension: does the Spicetify API work, and can it reach a site that doesn't allow Spotify?
 const ID = 'smoke/test/ext.js'
 const EXTENSION = `(async () => {
-  window.__smoke = { api: typeof Spicetify?.Platform, className: document.querySelector('.main-globalNav-searchSection, .Root__top-container') ? 'found' : 'none' }
+  window.__smoke = { api: typeof Spicetify?.Platform, className: 'none' }
+  for (let i = 0; i < 50 && window.__smoke.className === 'none'; i++) {
+    if (document.querySelector('.main-globalNav-searchSection')) window.__smoke.className = 'found after ' + i * 200 + ' ms'
+    else await new Promise(r => setTimeout(r, 200))
+  }
   window.__smoke.other = await fetch('https://example.com/').then(async r => r.status + ' ' + (await r.text()).includes('Example Domain'), String)
   window.__smoke.tracker = await fetch('https://bat.bing.com/bat.js').then(r => 'loaded ' + r.status, () => 'stopped')
   // the lists don't stop this one, but put a harmless file of uBlock Origin's in its place
@@ -122,8 +126,10 @@ async function smoke() {
   await main(key('s'))
   check('Ctrl+Shift+S opens the store', await until(() => store('!!window.spictfy && document.querySelectorAll("#grid .card").length > 10'), 60000), await store('document.querySelector("#msg").textContent').catch(String))
   if (!isLinux) {
-    const [view, area] = [await store('[innerWidth, innerHeight]'), await main("(r => [r.width, r.height].map(Math.round))(document.querySelector('main').getBoundingClientRect())")]
-    check('it covers the centre area', Math.abs(view[0] - area[0]) < 4 && Math.abs(view[1] - area[1]) < 4, { view, area })
+    const where = "(r => [r.x, r.y, r.width, r.height].map(Math.round))(document.querySelector('main').getBoundingClientRect())"
+    // Windows only tells the size. macOS also tells the place, which was wrong once.
+    const [view, area] = [isWindows ? await store('[innerWidth, innerHeight]') : await raw('place', ''), (await main(where)).slice(isWindows ? 2 : 0)]
+    check('it covers the centre area', view.every((v, i) => Math.abs(v - area[i]) < 4), { view, area })
   }
   const card = '[...document.querySelectorAll("#grid .card")].find(c => !/script/.test(c.querySelector(".meta").textContent))'
   const theme = await store(`${card}.querySelector('h3').textContent`)
@@ -148,6 +154,7 @@ async function smoke() {
   if (!process.env.MOCK) {
     const got = await until(() => main('window.__smoke?.done && window.__smoke'), 60000)
     check('extension runs with the Spicetify API', got?.api === 'object', got || await main('({ boot: !!window.__spictfyBoot, ready: !!window.__spictfyPlatformReady })'))
+    check('it finds elements by Spicetify\'s names', got?.className !== 'none', got?.className)
     check('it can reach other sites', got?.other === '200 true', got?.other)
     if (!isLinux) {
       check('blocks ads and trackers', got?.tracker === 'stopped', got?.tracker)
