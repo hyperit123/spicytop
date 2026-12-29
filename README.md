@@ -79,7 +79,7 @@ Playback uses Widevine through [castlabs Electron](https://github.com/castlabs/e
 - **Synced lyrics** (built in, no extension needed): the two-notes button at the start of the player bar's buttons (right side), or Ctrl+Shift+L (⇧⌘L on macOS).
   While it's open, Spotify's own lyrics button is greyed out, and opening it closes the store.
   Opens over the centre area: lines highlight in time with the song, click a line to jump there, scroll to look around
-  (auto-scroll resumes after a few seconds), Esc or X closes. Lyrics come from [LRCLIB](https://lrclib.net), a free open
+  (auto-scroll resumes after a few seconds). Esc, X or opening any page (Home, a playlist, search, …) closes it. Lyrics come from [LRCLIB](https://lrclib.net), a free open
   lyrics database (no account); songs it doesn't have show "No lyrics found", unsynced ones show as plain text.
 - Themes: `.css` files in the themes folder (menu → spicytop → Open themes folder). Ctrl+R (⌘R on macOS) reloads.
 - `themes/hide-install-app.css` hides the "Install App" button (seeded on first run only; copy it into an existing themes folder by hand).

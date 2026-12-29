@@ -35,9 +35,12 @@
 - The file must match the SHA-256 that GitHub lists. That catches damaged downloads, not someone who controls the GitHub account; DashHub signs its updates with a separate key for that.
 - Per system: NSIS `--updated /S --force-run`; macOS swaps the .app (the old one stays as `.spicytop-old.app` until the new one has run for 15 s);
   AppImage is replaced in place; .deb through `pkexec apt-get`.
+- `restart.js` replaces `app.relaunch()`: on Linux the copy that one starts has "no new privileges", so `pkexec` and mounting an AppImage fail in it.
+  It also closes inherited files, or the new copy holds on to the old one's open ports.
+- The Windows installer takes 10-30 s, mostly because it starts PowerShell a few times. It shows its progress window.
 - `original-fs`, because Electron's `fs` treats the `app.asar` in the new version as a folder.
-- Tested for real on macOS (arm64): a build calling itself 0.0.1 updated to the public 0.0.2 and kept its cookies. Offline, rate limit, wrong or changed file,
-  lost connection and a write-protected folder all leave the old version running. Windows and Linux: only with stand-in installers so far.
+- Tested for real: a build calling itself 0.0.1 updated to the public 0.0.2 on macOS, Linux and Windows, and kept its cookies (macOS). Offline, rate limit, wrong or changed file,
+  lost connection and a write-protected folder all leave the old version running (macOS).
 - `scripts/update-test.js <app>` lets an installed copy with a lower version number update to the newest release. `test-update.yml` does that on
   Windows, macOS and Linux (x64 and ARM, .deb and AppImage) with a build that calls itself 0.0.1, by hand or after each release.
 
@@ -88,6 +91,8 @@
   falls back to covering the whole window (top bar included) once it has had real bounds. Tested with CDP, all 5 flows OK.
 
 ### Built-in lyrics (added 2026-12-23)
+- Any page that opens takes over: `currententrychange` closes the lyrics when the path changes, and `opensCurrentPage()` handles clicks on the page that's already open
+  (Home, search, the same playlist in the library), which don't navigate. The store closes on those clicks too.
 - `lyrics.js` (main: LRCLIB `/api/get`, then `/api/search` fallback, in-memory cache), `lyrics.css`, view in `spotify-preload.js`.
 - Track from `navigator.mediaSession.metadata`; position from the progress slider's `value` *attribute* (exact ms; the
   `.value` property snaps to the 5 s step), extrapolated between its ~1 s updates. Seek = set value with step="any" + input/change events.

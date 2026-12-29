@@ -160,7 +160,7 @@ const args = () => process.argv.slice(1).filter(a => a !== '--widevine-relaunche
 // Shows its small progress window, waits for this copy to close, installs and starts the new one
 function installNsis(file) {
   return new Promise((yes, no) => {
-    const p = spawn(file, ['--updated'], { detached: true, stdio: 'ignore' })
+    const p = spawn(file, ['--updated'], { detached: true, stdio: 'ignore', cwd: path.dirname(file) }) // not in the folder it replaces
     p.on('error', no)
     p.on('spawn', () => { p.unref(); yes(null) })
   })

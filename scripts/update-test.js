@@ -12,8 +12,8 @@ const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'spicytop-update-'))
 const [PAGES, MAIN] = [9790, 9791]
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 
-async function until(what, fn, ms) {
-  for (const end = Date.now() + ms; Date.now() < end; await sleep(300)) {
+async function until(what, fn, ms, step = 300) {
+  for (const end = Date.now() + ms; Date.now() < end; await sleep(step)) {
     const v = await Promise.resolve().then(fn).catch(() => null)
     if (v) return v
   }
@@ -41,8 +41,7 @@ const alive = pid => { try { process.kill(pid, 0); return true } catch { return 
 // The Windows installer starts the new version without our debugging ports, so look from the outside
 const powershell = code => execFileSync('powershell', ['-NoProfile', '-Command', code], { encoding: 'utf8' }).trim()
 const windowsApp = () => {
-  if (!execFileSync('tasklist', ['/FI', 'IMAGENAME eq spicytop.exe', '/NH'], { encoding: 'utf8' }).includes('spicytop.exe')) return null
-  const pid = Number(powershell('(Get-Process spicytop | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1).Id'))
+  const pid = Number(powershell('(Get-Process spicytop -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1).Id'))
   return pid ? { pid, version: powershell(`(Get-Item '${exe}').VersionInfo.ProductVersion`).split('.').slice(0, 3).join('.') } : null
 }
 const processes = () => (isWindows
@@ -86,7 +85,9 @@ async function main() {
     now = await until('the new version starts', async () => {
       const v = isWindows ? windowsApp() : await running()
       return v && v.pid !== old.pid && v
-    }, 240000)
+      // The installer runs PowerShell (x86) a few times. Its first start on a fresh Windows ARM machine takes 1.5 minutes,
+      // so be patient and don't compete with it.
+    }, isWindows ? 480000 : 120000, isWindows ? 5000 : 300)
     console.log(`${now.version === view.latest ? 'ok  ' : 'FAIL'} ${now.version} started ${Math.round((Date.now() - clicked) / 1000)} s after the click`)
     if (now.version !== view.latest) process.exitCode = 1
     if (!isWindows) {
