@@ -35,7 +35,7 @@
   // Pieces the desktop client provides through Spicetify's patches that the web player doesn't have
   function shims() {
     // Scripts ask for the system to leave room for window buttons, which only Spotify's own window has: see FRAME in spicetify-css.js
-    const [os_name, app_platform] = ['linux', 'linux']
+    const os_name = 'linux', app_platform = 'linux'
     // the desktop version Spicetify's class names are for (vendor/css-map.json); scripts use it to tell old layouts from new
     const version = { client_version_triple: '1.2.80', client_version_string: '1.2.80', client_version_int: 128000000 }
     const own = Object.entries(S.Platform.PlatformData || {}).filter(([, v]) => v != null)

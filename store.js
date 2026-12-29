@@ -244,7 +244,8 @@ function readImports() {
 async function refreshImports() {
   const css = activeCss().theme
   const f = file('theme-imports.json')
-  if (!css || !importsOf(css).length || (fs.existsSync(f) && Date.now() - fs.statSync(f).mtimeMs < 24 * 60 * 60 * 1000)) return false
+  const have = Object.keys(readImports()).length > 0 // none when that failed the last time
+  if (!css || !importsOf(css).length || (have && Date.now() - fs.statSync(f).mtimeMs < 24 * 60 * 60 * 1000)) return false
   const files = await fetchImports(css)
   if (activeCss().theme !== css) return false // another theme meanwhile
   const before = JSON.stringify(readImports()), now = JSON.stringify(files)

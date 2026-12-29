@@ -378,10 +378,10 @@ impl Store {
     pub fn refresh_imports(&self) -> Res<bool> {
         let changed = fs::metadata(self.dir.join("theme-imports.json")).and_then(|m| m.modified());
         let theme = self.css()["theme"].as_str().unwrap_or("").to_string();
-        if imports_of(&theme).is_empty() || changed.is_ok_and(|t| t.elapsed().unwrap_or_default() < DAY) {
+        let old = self.imports(); // none when that failed the last time
+        if imports_of(&theme).is_empty() || (!old.is_empty() && changed.is_ok_and(|t| t.elapsed().unwrap_or_default() < DAY)) {
             return Ok(false);
         }
-        let old = self.imports();
         let new = fetch_imports(&theme, &old);
         let _one = self.files.lock().unwrap();
         if new.is_empty() || self.read("theme.css").as_deref() != Some(&theme) {
