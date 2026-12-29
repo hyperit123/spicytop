@@ -134,6 +134,9 @@ async function main() {
     check('the lyrics open again after the player bar is redrawn', await page.run(lyricsTest))
 
     const inMain = await mainProcess()
+    const blocked = await inMain(`return process.mainModule.require('./blocker').report()`)
+    check('blocks ads and trackers', /^on \([1-9]/.test(blocked), blocked) // Spotify's page always sends some tracking by itself
+    check('no camera, microphone or location', await page.run(`Promise.all(['camera', 'microphone', 'geolocation'].map(name => navigator.permissions.query({ name }).then(p => p.state))).then(s => s.every(x => x === 'denied'))`))
     // DevTools can't trigger app shortcuts; sendInputEvent takes the same route as a real key press
     const press = (letter, url) => inMain(`const wc = webContents.getAllWebContents().find(w => w.getURL().includes('${url}'))
       for (const type of ['keyDown', 'keyUp']) wc.sendInputEvent({ type, keyCode: '${letter}', modifiers: ['control', 'shift'] })`)

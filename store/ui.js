@@ -269,6 +269,11 @@ function renderUpdate(u) {
   if (show) box.replaceChildren(el('span', {}, show[0]), ...show.slice(1))
 }
 
+function renderBlocker({ on, available }) {
+  $('#blocker').checked = on
+  $('#blocker').parentElement.hidden = !available
+}
+
 for (const b of document.querySelectorAll('nav button')) {
   b.addEventListener('click', () => {
     tab = b.dataset.tab
@@ -284,6 +289,7 @@ $('#close').addEventListener('click', () => api.close())
 $('#c-save').addEventListener('click', saveCustom)
 $('#updates').addEventListener('click', () => { api.checkUpdates(); scrollTo(0, 0) }) // the answer shows at the top
 $('#auto-update').addEventListener('change', e => api.setAutoUpdate(e.target.checked))
+$('#blocker').addEventListener('change', e => call(api.setBlocker(e.target.checked)).then(renderBlocker, err => msg(err.message)))
 api.onUpdate(renderUpdate)
 $('#c-cancel').addEventListener('click', resetForm)
 $('#c-code').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); saveCustom() } })
@@ -300,6 +306,7 @@ document.addEventListener('keydown', e => {
   try {
     st = await call(api.state())
     renderUpdate(await call(api.updateState()))
+    renderBlocker(await call(api.blocker()))
   } catch (e) { msg(e.message) }
   render()
   loadMore()

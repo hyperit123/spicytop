@@ -7,6 +7,7 @@ const fs = require('fs')
 const os = require('os')
 const path = require('path')
 const { startAfterExit, self } = require('./restart')
+const blocker = require('./blocker')
 
 const RELAUNCHED = '--widevine-relaunched'
 const SLOW = 60000 // blocked networks can leave the download hanging
@@ -106,7 +107,8 @@ function report() {
     `Electron ${process.versions.electron}, Chromium ${process.versions.chrome}`,
     `Widevine: ${w.version || 'not installed'} (${w.status || 'unknown'})${widevineError ? ', ' + widevineError : ''}`,
     `Playback signature: ${signature()}`,
-    `Last playback licence: ${lastLicense}`
+    `Last playback licence: ${lastLicense}`,
+    `Ad and tracker blocking: ${blocker.report()}`
   ].join('\n')
 }
 

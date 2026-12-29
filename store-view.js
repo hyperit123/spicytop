@@ -4,6 +4,7 @@ const { WebContentsView, ipcMain, shell } = require('electron')
 const path = require('path')
 const store = require('./store')
 const updater = require('./updater')
+const blocker = require('./blocker')
 
 let getHost = () => null // () => the Spotify BrowserWindow
 let view = null
@@ -150,6 +151,8 @@ function register({ host, onChange }) {
   handle('app:installUpdate', () => { updater.install(getHost()) })
   handle('app:setAutoUpdate', on => updater.setAutomatic(!!on))
   handle('app:openReleases', () => updater.openPage())
+  handle('app:blocker', () => blocker.view())
+  handle('app:setBlocker', on => blocker.set(!!on), 'css')
 
   // The button spictfy puts in Spotify's top bar (spotify-preload.js)
   ipcMain.on('store:toggle', e => {

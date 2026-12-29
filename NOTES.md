@@ -58,6 +58,17 @@
 - `--no-login` shows the web player without an account, for `scripts/smoke.js`.
 - Not tested: a real login and logout from start to finish (needs someone's password).
 
+## Ads, trackers and privacy (2026-12-29)
+- uBlock Origin Lite itself doesn't run in Electron 45: its service worker stops at the missing `chrome.commands`, and there is no `declarativeNetRequest`
+  either, so it loads but blocks nothing. `blocker-rules.js` applies its rule files instead, `blocker.js` connects that to `webRequest.onBeforeRequest`.
+- Only one `onBeforeRequest` listener can exist per session. Anything else that needs it has to go through `blocker.js`.
+- Left out: rules that change headers or remove tracking parameters, and hiding elements.
+- Audio ads load as `media` and songs through `fetch`, and the lists rely on that difference. If Spotify ever plays songs as plain `media`, they turn into
+  a second of silence: switch the blocker off to check. `npm run test-blocker` has the addresses that must get through; add new ones there.
+- `redirectURL` can't be a `data:` address; a custom scheme works, with `bypassCSP` because of Spotify's own policy.
+- Not tested: a real ad on a Spotify Free account.
+- Electron grants every permission by default. `privacy.js` allows only what playback, full screen and copying need.
+
 ## Open bugs
 
 ### Audio cuts out / songs skip: CAUSE FOUND (2026-12-23, macOS)

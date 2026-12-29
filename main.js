@@ -11,6 +11,8 @@ const playback = require('./playback')
 const spicetifyCss = require('./spicetify-css')
 const updater = require('./updater')
 const login = require('./login')
+const blocker = require('./blocker')
+const privacy = require('./privacy')
 
 const SPOTIFY = 'https://open.spotify.com'
 const isMac = process.platform === 'darwin'
@@ -82,6 +84,9 @@ function matchTitleBar() {
 // The empty box is room for window buttons that we don't have (Windows only).
 const ownCss = `#global-nav-bar a[href="/download"], a[role="menuitem"][href*="spotify.com/download"],
 #global-nav-bar > :last-child > div:last-child:empty { display: none !important; }`
+// Spotify's own ads for Premium, with the blocker on (selectors from Rustify)
+const noUpsells = `#global-nav-bar button[data-testid="upgrade-button"],
+a[role="menuitem"][href*="/premium/?ref=web_loggedin_upgrade_menu"] { display: none !important; }`
 
 // (Re)inject the themes folder + whatever the store has switched on, without reloading the page
 async function applyCss() {
@@ -93,7 +98,7 @@ async function applyCss() {
   cssKeys = []
   const lyricsCss = fs.readFileSync(path.join(__dirname, 'lyrics.css'), 'utf8') // built-in lyrics view
   const own = store.activeCss()
-  const sheets = [store.baseCss(), ownCss, lyricsCss, spicetifyCss.compat(own), ...[...loadThemes(), ...own].map(spicetifyCss.translate)].filter(Boolean)
+  const sheets = [store.baseCss(), ownCss, blocker.view().on && noUpsells, lyricsCss, spicetifyCss.compat(own), ...[...loadThemes(), ...own].map(spicetifyCss.translate)].filter(Boolean)
   // insertCSS ranks below the page's own stylesheets, so on equal specificity Spotify beats the theme. Spicetify themes
   // expect to load last, hence the same CSS again as adopted stylesheets, which rank above them.
   // insertCSS stays for @import, which adopted stylesheets ignore.
@@ -139,6 +144,7 @@ function createWindow() {
     win.setTitle(!t || /^(spotify|spicytop)\b/i.test(t) ? 'spicytop' : `spicytop — ${t}`)
   })
   login.guard(win)
+  privacy.guard(win)
   win.on('closed', () => { mainWin = null })
   return win
 }
@@ -183,6 +189,7 @@ function buildMenu() {
         { type: 'separator' },
         updateItem(),
         { label: 'Troubleshooting info…', click: () => mainWin && playback.showReport(mainWin) },
+        { label: 'Licences', click: () => shell.openPath(app.isPackaged ? path.join(process.resourcesPath, 'licenses') : path.join(__dirname, 'THIRD-PARTY.md')) },
         { type: 'separator' },
         { role: 'quit' }
       ]
@@ -210,6 +217,8 @@ app.whenReady().then(async () => {
   store.refreshClassMap().then(fresh => { if (fresh) { spicetifyCss.use(store.classMap()); return applyCss() } }).catch(() => {}) // offline: the last one works
   if (isMac && app.dock) app.dock.setIcon(path.join(__dirname, 'assets', 'icon.png')) // fire icon in the Dock under `npm start` too
   console.log('themes:', themeDir())
+  privacy.setup()
+  blocker.setup()
   extHost.setup(() => mainWin)
   lyrics.setup(() => mainWin)
   playback.setup(() => mainWin)
