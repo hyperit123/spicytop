@@ -106,7 +106,7 @@ function createWindow() {
     backgroundColor: '#121212', // no white flash while loading
     autoHideMenuBar: true,
     icon: path.join(__dirname, 'assets', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
-    webPreferences: { preload: path.join(__dirname, 'spotify-preload.js') } // adds the store button
+    webPreferences: { preload: path.join(__dirname, 'spotify-preload.js'), ...(TRY.includes('cache') ? { v8CacheOptions: 'bypassHeatCheck' } : TRY.includes('eager') ? { v8CacheOptions: 'bypassHeatCheckAndEagerCompile' } : {}) } // adds the store button
   })
   mainWin = win
   win.webContents.on('did-finish-load', () => {
@@ -196,7 +196,9 @@ if (!isMac) {
   }))
 }
 
+const TRY = process.env.SPICYTOP_TRY || ''
 app.whenReady().then(async () => {
+  if (TRY.includes('connect')) for (const url of [SPOTIFY, 'https://open.spotifycdn.com']) require('electron').session.defaultSession.preconnect({ url, numSockets: 2 })
   spicetifyCss.use(store.classMap())
   store.refreshClassMap().then(fresh => { if (fresh) { spicetifyCss.use(store.classMap()); return applyCss() } }).catch(() => {}) // offline: the last one works
   if (isMac && app.dock) app.dock.setIcon(path.join(__dirname, 'assets', 'icon.png')) // fire icon in the Dock under `npm start` too

@@ -10,41 +10,47 @@ env: { GH_TOKEN: "${{ github.token }}" }
 jobs:
   linux:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        variants:
-          - spare=--disable-features=SpareRendererForSitePerProcess net=--enable-features=NetworkServiceInProcess2
-          - small=--js-flags=--optimize-for-size
+        include:
+          - { variants: 'cache=@cache eager=@eager', rest: 8 }
+          - { variants: 'connect=@connect both=@connect+cache', rest: 8 }
+          - { variants: 'old=/opt/spicytop/spicytop', rest: 20, purge: 1 }
+    env: { REST: "${{ matrix.rest }}", PURGE: "${{ matrix.purge }}", ROUNDS: "${{ matrix.purge && 3 || 5 }}" }
     steps:
       - uses: actions/checkout@v4
       - run: gh release download v0.0.4-beta -p '*-linux-amd64.deb' -D dl && sudo apt-get update -qq && sudo apt-get install -y ./dl/*.deb xvfb
-      - run: xvfb-run -a -s "-screen 0 1400x900x24" node scripts/measure.js /opt/spicytop/spicytop ${{ matrix.variants }}
-  windows:
-    runs-on: windows-latest
+      - run: npm ci && npx electron-builder --linux dir --x64
+      - run: sudo rm -rf /opt/new && sudo cp -r release/linux-unpacked /opt/new && sudo chown root /opt/new/chrome-sandbox && sudo chmod 4755 /opt/new/chrome-sandbox && du -sh /opt/new /opt/spicytop
+      - run: xvfb-run -a -s "-screen 0 1400x900x24" node scripts/measure.js /opt/new/spicytop ${{ matrix.variants }}
+  others:
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults: { run: { shell: bash } }
-    env: { CARGO_PROFILE_RELEASE_LTO: 'off', CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16' }
+    env: { CARGO_PROFILE_RELEASE_LTO: 'off', CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16', REST: '60', ROUNDS: '2' }
     strategy:
       fail-fast: false
-      matrix: { app: [electron, rust] }
+      matrix: { os: [windows-latest, macos-latest], app: [electron, rust] }
     steps:
       - uses: actions/checkout@v4
       - if: matrix.app == 'electron'
         run: |
-          gh release download v0.0.4-beta -p '*-win-x64.exe' -D dl
-          powershell -Command "Start-Process (Get-ChildItem dl\*.exe).FullName -ArgumentList '/S' -Wait"
-          node scripts/measure.js "$LOCALAPPDATA/Programs/spicytop/spicytop.exe"
-      - uses: actions/cache/restore@v4
-        if: matrix.app == 'rust'
-        with:
-          path: |
-            ~/.cargo/registry
-            tauri/target
-          key: rust-test-${{ runner.os }}-${{ hashFiles('tauri/Cargo.lock') }}
+          if [ "$RUNNER_OS" = Windows ]; then
+            gh release download v0.0.4-beta -p '*-win-x64.exe' -D dl
+            powershell -Command "Start-Process (Get-ChildItem dl\*.exe).FullName -ArgumentList '/S' -Wait"
+            node scripts/measure.js "$LOCALAPPDATA/Programs/spicytop/spicytop.exe"
+          else
+            gh release download v0.0.4-beta -p '*-mac-arm64.dmg' -D dl
+            hdiutil attach dl/*.dmg -nobrowse -mountpoint /tmp/dmg; cp -R /tmp/dmg/spicytop.app /Applications/
+            node scripts/measure.js /Applications/spicytop.app/Contents/MacOS/spicytop
+          fi
       - if: matrix.app == 'rust'
+        env: { RUST: '1' }
         run: |
-          node scripts/fetch-ublock.js --all tauri/ublock && node scripts/rust-licences.js x86_64-pc-windows-msvc
-          (cd tauri && npx --yes @tauri-apps/cli@2.13.1 build --no-bundle --features smoke --target x86_64-pc-windows-msvc)
-          node scripts/measure.js tauri/target/x86_64-pc-windows-msvc/release/spicytop-rust.exe
+          if [ "$RUNNER_OS" = Windows ]; then node scripts/fetch-ublock.js --all tauri/ublock; T=x86_64-pc-windows-msvc
+          else node scripts/fetch-ublock.js && node scripts/webkit-rules.js; T=aarch64-apple-darwin; fi
+          node scripts/rust-licences.js $T
+          (cd tauri && npx --yes @tauri-apps/cli@2.13.1 build --no-bundle --features smoke --target $T)
+          node scripts/measure.js tauri/target/$T/release/spicytop$([ "$RUNNER_OS" = Windows ] && echo .exe)
