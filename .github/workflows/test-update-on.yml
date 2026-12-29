@@ -1,0 +1,82 @@
+# One system's part of test-update.yml: build installers that call themselves 0.0.1, install them and let them update.
+name: Update on one system
+on:
+  workflow_call:
+    inputs:
+      build: { description: Machine that builds the installers, type: string, required: true }
+      ext: { type: string, required: true }
+      tests: { description: "JSON list of { os, file }", type: string, required: true }
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ${{ inputs.build }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npx electron-builder -c.extraMetadata.version=0.0.1
+        env: { SPICYTOP_UNSIGNED: '1' } # never published, and the update replaces it with a signed one
+      - run: mkdir out && mv release/*.${{ inputs.ext }} out/
+      - uses: actions/upload-artifact@v4
+        with: { name: "${{ inputs.build }}", path: out, compression-level: 0, retention-days: 1 }
+
+  update:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(inputs.tests) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@v4
+        with: { name: "${{ inputs.build }}", path: dl }
+      - name: Install (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Start-Process (Get-ChildItem dl\*-${{ matrix.file }}).FullName -ArgumentList '/S' -Wait
+          "APP=$env:LOCALAPPDATA\Programs\spicytop\spicytop.exe" >> $env:GITHUB_ENV
+      - name: Install (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          hdiutil attach dl/*-${{ matrix.file }} -nobrowse -mountpoint /tmp/spicytop-dmg
+          cp -R /tmp/spicytop-dmg/spicytop.app /Applications/
+          hdiutil detach /tmp/spicytop-dmg
+          echo "APP=/Applications/spicytop.app/Contents/MacOS/spicytop" >> "$GITHUB_ENV"
+      - name: Install (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y xvfb
+          # nobody is here to type a password, so sudo stands in for the pkexec dialog
+          mkdir -p "$RUNNER_TEMP/bin" "$HOME/Apps"
+          printf '#!/bin/sh\nexec sudo "$@"\n' > "$RUNNER_TEMP/bin/pkexec" && chmod +x "$RUNNER_TEMP/bin/pkexec"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          case '${{ matrix.file }}' in
+            *.deb) sudo apt-get install -y ./dl/*-${{ matrix.file }}; echo "APP=/opt/spicytop/spicytop" >> "$GITHUB_ENV" ;;
+            *) cp dl/*-${{ matrix.file }} "$HOME/Apps/My spicytop.AppImage"; chmod +x "$HOME/Apps/My spicytop.AppImage"
+               echo "APP=$HOME/Apps/My spicytop.AppImage" >> "$GITHUB_ENV" ;;
+          esac
+      - name: Update it
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a node scripts/update-test.js "$APP"
+          else node scripts/update-test.js "$APP"; fi
+      - name: Check the updated app
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a node scripts/smoke.js "$APP"
+          else node scripts/smoke.js "$APP"; fi
