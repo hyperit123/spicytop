@@ -611,6 +611,7 @@ fn setup(app: &AppHandle) -> Res<()> {
         .title("spicytop")
         .inner_size(1200.0, 800.0)
         .background_color(DARK)
+        .theme((!cfg!(target_os = "macos")).then_some(tauri::Theme::Dark)) // the title bar, until the page says it's light ("look")
         .initialization_script(page::spotify(&device_name()))
         .zoom_hotkeys_enabled(true)
         .browser_extensions_enabled(true)
