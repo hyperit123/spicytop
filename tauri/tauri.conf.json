@@ -14,7 +14,6 @@
     "category": "Music",
     "shortDescription": "Spotify with themes, extensions and synced lyrics",
     "publisher": "spicytop",
-    "licenseFile": "../LICENSE",
     "icon": ["../assets/linux/32x32.png", "../assets/linux/128x128.png", "../assets/linux/256x256.png", "../assets/linux/512x512.png", "../assets/icon.ico"],
     "resources": {
       "../LICENSE": "licenses/LICENSE",
