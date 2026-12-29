@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 jobs:
-  debug:
+  build:
     runs-on: windows-latest
     timeout-minutes: 20
     defaults: { run: { shell: bash } }
@@ -22,4 +22,29 @@ jobs:
       - run: node scripts/fetch-ublock.js --all tauri/ublock && node scripts/rust-licences.js x86_64-pc-windows-msvc
       - run: npx --yes @tauri-apps/cli@2.13.1 build --no-bundle --features smoke --target x86_64-pc-windows-msvc
         working-directory: tauri
-      - run: node scripts/debug-blocker.js tauri/target/x86_64-pc-windows-msvc/release/spicytop-rust
+      - run: mkdir -p out && cd tauri/target/x86_64-pc-windows-msvc/release && cp spicytop-rust.exe "$OLDPWD/out/" && for d in ublock licenses; do [ -e $d ] && cp -r $d "$OLDPWD/out/"; done; ls -la "$OLDPWD/out"
+      - uses: actions/upload-artifact@v4
+        with: { name: debug-app, path: out, retention-days: 1 }
+  flip:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 12
+    defaults: { run: { shell: bash } }
+    strategy:
+      fail-fast: false
+      matrix:
+        run:
+          - debug-blocker.js APP 9301 closed ext 35 40 45 50
+          - debug-blocker.js APP 9302 closed noext 35 40 45 50
+          - debug-blocker.js APP - closed ext 35 40 45 50
+          - debug-blocker.js APP - open ext 35 40 45 50
+          - debug-blocker.js APP - closed ext 0 0.3 0.6 1 0 0.3 0.6 1 0 0.3 0.6 1 0 0.3 0.6 1
+          - debug-blocker.js APP - closed ext 22 24 26 28 30 32
+          - smoke-rust.js APP 1
+          - smoke-rust.js APP 2
+          - smoke-rust.js APP 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: debug-app, path: out }
+      - run: r='${{ matrix.run }}'; node scripts/${r/APP/out/spicytop-rust.exe}
