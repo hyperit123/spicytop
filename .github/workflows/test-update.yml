@@ -11,21 +11,24 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-latest
+    strategy:
+      matrix:
+        include:
+          - { name: Windows, flag: --win, ext: exe }
+          - { name: macOS, flag: --mac, ext: dmg }
+          - { name: Linux, flag: --linux, ext: '{deb,AppImage}' }
+    runs-on: macos-latest # can build for every system, like the real releases
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: npm }
       - run: npm ci
-      - run: npx electron-builder --win --mac --linux -c.extraMetadata.version=0.0.1
+      - run: npx electron-builder ${{ matrix.flag }} -c.extraMetadata.version=0.0.1
         env: { SPICYTOP_UNSIGNED: '1' } # never published, and the update replaces it with a signed one
+      - run: mkdir out && mv release/*.${{ matrix.ext }} out/
       - uses: actions/upload-artifact@v4
-        with: { name: Windows, path: release/*.exe, compression-level: 0, retention-days: 1 }
-      - uses: actions/upload-artifact@v4
-        with: { name: macOS, path: release/*.dmg, compression-level: 0, retention-days: 1 }
-      - uses: actions/upload-artifact@v4
-        with: { name: Linux, path: "release/*.deb\nrelease/*.AppImage", compression-level: 0, retention-days: 1 }
+        with: { name: "${{ matrix.name }}", path: out, compression-level: 0, retention-days: 1 }
 
   update:
     needs: build
@@ -79,6 +82,7 @@ jobs:
                echo "APP=$HOME/Apps/My spicytop.AppImage" >> "$GITHUB_ENV" ;;
           esac
       - name: Update it
+        env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a node scripts/update-test.js "$APP"
           else node scripts/update-test.js "$APP"; fi

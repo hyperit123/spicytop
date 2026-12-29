@@ -31,7 +31,7 @@ async function evaluate(url, expression) {
     return result.result.value
   } finally { ws.close() }
 }
-const list = async port => (await fetch(`http://127.0.0.1:${port}/json`)).json()
+const list = async port => (await fetch(`http://127.0.0.1:${port}/json`, { signal: AbortSignal.timeout(5000) })).json()
 const inStore = async code => evaluate((await list(PAGES)).find(t => t.url.endsWith('store/index.html')).webSocketDebuggerUrl, code)
 const inMain = async code => evaluate((await list(MAIN))[0].webSocketDebuggerUrl,
   `(() => { const load = process.mainModule.require, { app } = load('electron'); ${code} })()`)
@@ -41,10 +41,19 @@ const alive = pid => { try { process.kill(pid, 0); return true } catch { return 
 // The Windows installer starts the new version without our debugging ports, so look from the outside
 const powershell = code => execFileSync('powershell', ['-NoProfile', '-Command', code], { encoding: 'utf8' }).trim()
 const windowsApp = () => {
-  const version = powershell(`(Get-Item '${exe}').VersionInfo.ProductVersion`)
-  const pid = Number(powershell(`(Get-Process spicytop -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1).Id`))
-  return pid ? { pid, version: version.split('.').slice(0, 3).join('.') } : null
+  if (!execFileSync('tasklist', ['/FI', 'IMAGENAME eq spicytop.exe', '/NH'], { encoding: 'utf8' }).includes('spicytop.exe')) return null
+  const pid = Number(powershell('(Get-Process spicytop | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1).Id'))
+  return pid ? { pid, version: powershell(`(Get-Item '${exe}').VersionInfo.ProductVersion`).split('.').slice(0, 3).join('.') } : null
 }
+const processes = () => (isWindows
+  ? powershell('Get-CimInstance Win32_Process | Where-Object { $_.Name -match "spicytop|powershell|uninst" } | ForEach-Object { "$($_.ProcessId) < $($_.ParentProcessId) $($_.CreationDate) $($_.CommandLine)" }')
+  : execFileSync('sh', ['-c', 'ps -axo pid,ppid,etime,args | grep -i "[s]picytop"; ls -d /tmp/.mount_* /tmp/appimage_extracted_* 2>/dev/null; true'], { encoding: 'utf8' })).slice(0, 6000)
+
+// Test machines share their address, and GitHub only allows a few anonymous questions per address: ask with their token
+const useToken = () => process.env.GH_TOKEN && inMain(`const { net } = load('electron'), real = net.fetch.bind(net)
+  if (net.withToken) return
+  net.withToken = true
+  net.fetch = (url, o = {}) => real(url, String(url).startsWith('https://api.github.com/') ? { ...o, headers: { ...o.headers, Authorization: 'Bearer ${process.env.GH_TOKEN}' } } : o)`)
 
 async function main() {
   let log = ''
@@ -56,27 +65,28 @@ async function main() {
     // Nothing is clicked up to here: it has to find and download the new version by itself. Linux restarts once for Widevine.
     const state = () => inMain(`return JSON.stringify(load(app.getAppPath() + '/updater.js').view())`).then(JSON.parse)
     const view = await until('the update is ready', async () => {
+      await useToken()
       const v = await state()
-      if (v.status === 'error') console.log('     ', v.error)
       return v.status === 'ready' && v
-    }, 240000).catch(async e => { throw new Error(`${e.message}; now ${JSON.stringify(await state().catch(() => 'not running'))}`) })
+    }, 150000).catch(async e => { throw new Error(`${e.message}; now ${JSON.stringify(await state().catch(() => 'not running'))}`) })
     const old = await running()
     console.log(`ok   ${old.version} (${view.kind}) found and downloaded ${view.latest}`)
 
     await until('the button', () => inStore(`document.querySelector('#update .primary').textContent === 'Restart to update'`), 20000)
     await inStore(`document.querySelector('#update .primary').click()`)
     const clicked = Date.now()
+    let error
     await until('the old version closes', async () => {
-      const v = await state().catch(() => null)
-      if (v?.status === 'error') console.log('     ', v.error)
-      return !alive(old.pid)
+      error = (await state().catch(() => null))?.error
+      return error || !alive(old.pid)
     }, 120000)
+    if (error) throw new Error(error)
     console.log('ok   the old version closed')
 
     now = await until('the new version starts', async () => {
       const v = isWindows ? windowsApp() : await running()
       return v && v.pid !== old.pid && v
-    }, 120000)
+    }, 240000)
     console.log(`${now.version === view.latest ? 'ok  ' : 'FAIL'} ${now.version} started ${Math.round((Date.now() - clicked) / 1000)} s after the click`)
     if (now.version !== view.latest) process.exitCode = 1
     if (!isWindows) {
@@ -87,13 +97,13 @@ async function main() {
     if (!alive(now.pid)) throw new Error('The new version closed again')
     console.log('ok   it keeps running')
   } catch (e) {
-    console.log('FAIL', e.message, '\n--- app output ---\n' + log.slice(-4000))
+    console.log('FAIL', e.message, '\n--- processes ---\n' + processes(), '\n--- app output ---\n' + log.slice(-3000))
     process.exitCode = 1
   } finally {
     if (isWindows) try { execFileSync('taskkill', ['/F', '/T', '/IM', 'spicytop.exe'], { stdio: 'ignore' }) } catch {}
     else for (const pid of [app.pid, now?.pid]) if (pid && alive(pid)) process.kill(pid)
     await sleep(2000)
-    fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
+    try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }) } catch {} // a stuck installer lives in there
   }
 }
 

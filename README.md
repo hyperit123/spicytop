@@ -15,7 +15,7 @@ Download from [Releases](https://github.com/hyperit123/spicytop/releases). This 
 | Other Linux | `spicytop-…-linux-x86_64.AppImage` (or `-arm64`) | `chmod +x` it first |
 
 - Those warnings are there because the app has no paid Microsoft/Apple certificate. That is separate from the playback signature below.
-- **Updates:** from the version after 0.0.2 on, spicytop checks these releases itself, shortly after it starts and then every 6 hours, and downloads
+- **Updates:** from 0.0.3 on, spicytop checks these releases itself, shortly after it starts and then every 6 hours, and downloads
   a new one in the background. A green dot on the store button means it's ready: open the store and press **Restart to update**. Nothing is installed without that click.
   - The bottom of the store has **Check for updates** (also in the spicytop menu) and a switch for the automatic part.
   - Your login, themes and settings stay. macOS may ask for access to "spicytop Safe Storage" afterwards: choose **Always Allow**. The `.deb` asks for your password.

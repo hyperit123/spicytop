@@ -6,6 +6,7 @@ const { app, clipboard, components, dialog, session } = require('electron')
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
+const { startAfterExit, self } = require('./restart')
 
 const RELAUNCHED = '--widevine-relaunched'
 const SLOW = 60000 // blocked networks can leave the download hanging
@@ -27,12 +28,7 @@ const install = () => {
 
 // Linux only loads Widevine while starting up, so the first install needs one restart
 function relaunch() {
-  const args = process.argv.slice(1).filter(a => a !== RELAUNCHED).concat(RELAUNCHED)
-  // Electron sets this for itself. A copy that inherits it crashes on startup when Chromium's sandbox is on
-  delete process.env.CHROME_DESKTOP
-  // An AppImage unmounts itself on exit, so start the file rather than the program inside it
-  const { APPIMAGE } = process.env
-  app.relaunch(APPIMAGE ? { execPath: APPIMAGE, args: ['--appimage-extract-and-run', ...args] } : { args })
+  startAfterExit(self(process.argv.slice(1).filter(a => a !== RELAUNCHED).concat(RELAUNCHED)))
   app.exit(0)
 }
 

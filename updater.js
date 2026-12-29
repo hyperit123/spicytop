@@ -8,13 +8,14 @@ const crypto = require('crypto')
 const fs = require('original-fs') // Electron's own fs takes the app.asar inside the new version for a folder
 const path = require('path')
 const { promisify } = require('util')
+const { startAfterExit, self } = require('./restart')
 const { version } = require('./package.json') // app.getVersion() is Electron's own when running from source
 
 const run = promisify(execFile)
 const REPO = 'hyperit123/spicytop'
 const PAGE = `https://github.com/${REPO}/releases`
 const FIRST_CHECK = 15000 // let Spotify load first
-const EVERY = 6 * 60 * 60 * 1000
+const HOUR = 60 * 60 * 1000
 const STALLED = 60000
 
 // ---------- state, shown in the store and the menu ----------
@@ -154,12 +155,12 @@ async function download() {
 // ---------- installing ----------
 // Every installer puts the new version in place and returns the command that starts it, or null if it starts by itself.
 
-const args = () => process.argv.slice(1).filter(a => !['--widevine-relaunched', '--appimage-extract-and-run'].includes(a))
+const args = () => process.argv.slice(1).filter(a => a !== '--widevine-relaunched')
 
-// The same silent update electron-builder's own updater does: waits for this copy to close, installs, starts the new one
+// Shows its small progress window, waits for this copy to close, installs and starts the new one
 function installNsis(file) {
   return new Promise((yes, no) => {
-    const p = spawn(file, ['--updated', '/S', '--force-run'], { detached: true, stdio: 'ignore' })
+    const p = spawn(file, ['--updated'], { detached: true, stdio: 'ignore' })
     p.on('error', no)
     p.on('spawn', () => { p.unref(); yes(null) })
   })
@@ -208,7 +209,7 @@ async function installAppImage(file) {
     await remove(fresh).catch(() => {})
     throw e
   }
-  return [target, '--appimage-extract-and-run', ...args()] // as in playback.js
+  return self(args())
 }
 
 // The system asks for the password
@@ -219,21 +220,13 @@ async function installDeb(file) {
     if ([126, 127, 'ENOENT'].includes(e.code)) throw new Error('The system did not allow the installation')
     throw new Error(String(e.stderr || e.message).trim().split('\n').slice(-3).join('\n'))
   }
-  return [process.execPath, ...args()]
+  return self(args())
 }
 
 const installers = { nsis: installNsis, mac: installMac, appimage: installAppImage, deb: installDeb }
 
-// Start the new version once this one is gone. app.relaunch() would do that with a helper from the program files that were
-// just replaced; a shell doesn't care. An AppImage also has to clear its unpacked copy first (at most 20 s): the new one
-// unpacks to the same folder.
-const WAIT = 'while kill -0 "$1" 2>/dev/null; do sleep 0.2; done; n=0; while [ -n "$2" ] && [ -d "$2" ] && [ $n -lt 100 ]; do sleep 0.2; n=$((n+1)); done; shift 2; exec "$@"'
 function restart(command, win) {
-  if (command) {
-    const env = { ...process.env }
-    for (const k of ['CHROME_DESKTOP', 'APPDIR', 'ARGV0']) delete env[k] // CHROME_DESKTOP: see playback.js
-    spawn('/bin/sh', ['-c', WAIT, 'sh', String(process.pid), process.env.APPDIR || '', ...command], { detached: true, stdio: 'ignore', cwd: '/', env }).unref()
-  }
+  if (command) startAfterExit(command)
   setTimeout(() => app.exit(0), 5000) // in case something keeps it open
   if (win && !win.isDestroyed()) win.destroy() // close() would let Spotify's page object while a song plays
   app.quit()
@@ -263,15 +256,17 @@ function setAutomatic(on) {
   if (on) check()
 }
 
-// Shortly after the start and then every 6 hours. Copies that can't update themselves only check when asked.
+// Shortly after the start and then every 6 hours, or after an hour if it didn't work.
+// Copies that can't update themselves only check when asked.
 function start() {
   const { file } = installed()
   if (!file) return
-  setTimeout(() => {
-    if (process.platform === 'darwin') remove(macNear('old')).catch(() => {}) // the last update worked
-    if (automatic()) check()
-  }, FIRST_CHECK)
-  setInterval(() => { if (automatic()) check() }, EVERY)
+  const checkIn = ms => setTimeout(async () => {
+    if (automatic()) await check()
+    checkIn(state.status === 'error' ? HOUR : 6 * HOUR)
+  }, ms)
+  checkIn(FIRST_CHECK)
+  if (process.platform === 'darwin') setTimeout(() => remove(macNear('old')).catch(() => {}), FIRST_CHECK) // the last update worked
 }
 
 module.exports = { start, check, install, openPage, setAutomatic, view, busy, onChange: fn => { listener = fn } }
