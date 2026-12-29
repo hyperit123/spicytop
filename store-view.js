@@ -10,6 +10,8 @@ let getHost = () => null // () => the Spotify BrowserWindow
 let view = null
 let shown = false
 let fitTimer = null
+let dropTimer = null
+let watched = null // the window whose changes we follow
 let lastBounds = ''
 
 // Cover only Spotify's centre area (the <main> element), so the library, top bar, Now Playing panel
@@ -63,6 +65,12 @@ function ensureView(host) {
   wc.setWindowOpenHandler(() => ({ action: 'deny' }))
   wc.on('will-navigate', e => e.preventDefault())
   wc.loadFile(path.join(__dirname, 'store', 'index.html'))
+  if (watched !== host) follow(host)
+  return view
+}
+
+function follow(host) {
+  watched = host
   host.on('resize', fit)
   // Only real page changes inside Spotify (not a reload after installing an extension, not query/hash tweaks)
   let lastPath = null
@@ -77,16 +85,27 @@ function ensureView(host) {
   lastPath = pathOf(host.webContents.getURL())
   host.once('closed', () => {
     clearInterval(fitTimer)
+    clearTimeout(dropTimer)
     if (view && !view.webContents.isDestroyed()) view.webContents.close()
     view = null
     shown = false
   })
-  return view
+}
+
+// The store's page takes about 50 MB, so it goes a minute after it was closed. Not while there's unsaved CSS in it.
+async function drop() {
+  const old = view
+  if (!old || shown || old.webContents.isDestroyed()) return
+  const unsaved = await old.webContents.executeJavaScript("!!document.querySelector('#c-code').value.trim()").catch(() => false)
+  if (unsaved || shown || view !== old) return
+  view = null
+  old.webContents.close()
 }
 
 async function open() {
   const host = getHost()
   if (!host || host.isDestroyed()) return
+  clearTimeout(dropTimer)
   ensureView(host)
   lastBounds = ''
   await fit() // size it before it appears
@@ -102,6 +121,8 @@ async function open() {
 function close() {
   const host = getHost()
   clearInterval(fitTimer)
+  clearTimeout(dropTimer)
+  dropTimer = setTimeout(drop, 60000)
   if (view && host && !host.isDestroyed()) host.contentView.removeChildView(view)
   shown = false
   if (host && !host.isDestroyed()) host.webContents.focus()

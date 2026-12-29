@@ -169,44 +169,38 @@ async function saveCustom() {
   if (await act('save', () => api.saveCustom({ id: editing, title: $('#c-title').value, code }))) resetForm()
 }
 
-// A theme's own JavaScript is off until the user says they trust it, like an extension
-function scriptSwitch(t) {
-  const isArmed = armed === 'theme-scripts'
+// What's on: the theme with its colour scheme, its own script and the number of snippets.
+// A theme's JavaScript is off until the user says they trust it, like an extension.
+function renderActive() {
+  const box = $('#active')
+  const t = st.theme
+  const on = st.snippets.length + st.custom.filter(c => c.enabled).length
+  const snippets = on ? `${on} ${on === 1 ? 'snippet' : 'snippets'} on` : null
+  if (!t) {
+    box.replaceChildren(el('div', { class: 'what' }, el('b', {}, 'No theme'), el('span', {}, snippets || 'Pick one below')))
+    return
+  }
+  const script = (t.scripts || []).length > 0
+  const asking = script && !t.scriptsOn && armed === 'theme-scripts'
   const flip = async () => {
-    if (!t.scriptsOn && !isArmed) { armed = 'theme-scripts'; render(); return }
+    if (!t.scriptsOn && !asking) { armed = 'theme-scripts'; render(); return }
     armed = null
     await act('theme-scripts', () => api.setThemeScripts(!t.scriptsOn))
   }
-  const note = t.scriptsOn
-    ? 'Its script is running.'
-    : isArmed
-      ? "This runs the author's code in your Spotify session, with access to your account. Spotify reloads and playback stops."
-      : 'This theme also has a script. If something looks off without it, you can turn it on.'
-  return [
-    el('span', { class: 'none' }, note),
-    el('button', { class: 'btn', disabled: busy ? '' : null, onclick: flip },
-      busy === 'theme-scripts' ? 'Working…' : t.scriptsOn ? 'Turn script off' : isArmed ? 'Trust & run' : 'Turn script on')
-  ]
-}
-
-function renderActive() {
-  const box = $('#active')
-  box.replaceChildren()
-  const t = st.theme
-  const on = st.snippets.length + st.custom.filter(c => c.enabled).length
-  const snips = on ? el('span', { class: 'none' }, `${on} snippet(s) on.`) : null
-  if (!t) {
-    box.append(...[el('span', { class: 'none' }, 'No store theme active.'), snips].filter(Boolean))
-    return
-  }
-  box.append(el('span', {}, 'Active: ', el('b', {}, t.name)))
-  if (t.schemes.length > 1) {
-    box.append(el('select', { onchange: e => act(null, () => api.setScheme(e.target.value)) },
-      ...t.schemes.map(n => el('option', { value: n, selected: n === t.scheme ? '' : null }, n))))
-  }
-  box.append(el('button', { class: 'btn danger', onclick: () => act(null, () => api.removeTheme()) }, 'Remove theme'))
-  if (snips) box.append(snips)
-  if ((t.scripts || []).length) box.append(...scriptSwitch(t))
+  const status = [script && (t.scriptsOn ? 'Script on' : 'Script off'), snippets].filter(Boolean).join(' · ')
+  box.replaceChildren(...[
+    el('div', { class: 'what' }, el('b', { title: t.name }, t.name), el('span', {}, status || 'Active theme')),
+    el('div', { class: 'do' },
+      t.schemes.length > 1 && el('select', { 'aria-label': 'Colour scheme', title: 'Colour scheme', onchange: e => act(null, () => api.setScheme(e.target.value)) },
+        ...t.schemes.map(n => el('option', { value: n, selected: n === t.scheme ? '' : null }, n))),
+      script && !asking && el('button', { class: 'btn', disabled: busy ? '' : null, onclick: flip, title: t.scriptsOn ? null : 'If something looks off without it, turn it on' },
+        busy === 'theme-scripts' ? 'Working…' : t.scriptsOn ? 'Turn script off' : 'Turn script on'),
+      el('button', { class: 'btn danger', onclick: () => act(null, () => api.removeTheme()) }, 'Remove')),
+    asking && el('div', { class: 'ask' },
+      el('span', {}, "This runs the author's code in your Spotify session, with access to your account. Spotify reloads and playback stops."),
+      el('button', { class: 'btn primary', onclick: flip }, 'Trust & run'),
+      el('button', { class: 'btn', onclick: () => { armed = null; render() } }, 'Cancel'))
+  ].filter(Boolean))
 }
 
 // The active theme's colours, or none for the defaults in style.css
@@ -248,10 +242,7 @@ function renderUpdate(u) {
 
   const button = (label, fn, primary) => el('button', { class: primary ? 'btn primary' : 'btn', onclick: () => fn() }, label)
   const page = primary => button('Open the download page', api.openReleases, primary)
-  const ready = {
-    mac: ' macOS may then ask for access to "spicytop Safe Storage": choose Always Allow to stay logged in to Spotify.',
-    deb: ' Your system will ask for your password.'
-  }[u.kind] || ''
+  const ready = u.kind === 'deb' ? ' Your system will ask for your password.' : ''
   const show = {
     checking: () => u.asked && ['Checking for updates…'],
     up_to_date: () => u.asked && [`You have the newest version (${u.version}).`],

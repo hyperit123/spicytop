@@ -1,6 +1,6 @@
 [package]
-name = "spicytop-rust"
-version = "0.0.1"
+name = "spicytop"
+version = "0.0.0" # the real one is in ../package.json
 edition = "2021"
 license = "MIT"
 publish = false
@@ -22,6 +22,7 @@ tauri-plugin-dialog = "2.9"
 tauri-plugin-opener = "2.7"
 tauri-plugin-single-instance = "2.5"
 tauri-plugin-window-state = "2.5"
+sha2 = "0.11"
 ureq = { version = "3", default-features = false, features = ["native-tls-no-default", "gzip"] }
 
 # the same versions as Tauri's own

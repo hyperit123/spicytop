@@ -37,6 +37,16 @@ const inspect = `(() => {
   see('home button', '[data-testid="home-button"]')
   see('search', '[data-testid="search-input"]')
   see('store button', '[aria-label="spicytop store"]')
+  // Room for window buttons that this window doesn't have: an empty strip above the top bar, or a box in the corner
+  const bar = document.querySelector('#global-nav-bar')
+  const at = bar?.getBoundingClientRect()
+  if (at && at.width > innerWidth * 0.8 && at.y > 24) bad.push('empty strip of ' + Math.round(at.y) + ' px on top')
+  for (const el of [document.body, bar].filter(Boolean)) {
+    for (const p of ['::before', '::after']) {
+      const s = getComputedStyle(el, p)
+      if (s.content !== 'none' && s.position === 'absolute' && parseFloat(s.width) > 100 && parseFloat(s.width) < 200 && parseFloat(s.right) < 5) bad.push('box for window buttons')
+    }
+  }
   if (document.documentElement.scrollWidth > innerWidth + 5) bad.push('wider than the window')
   return { rules, hits, bad }
 })()`
@@ -50,6 +60,8 @@ module.exports = async function testThemes({ view, page, check }) {
   // Nobody sees the web player logged out any more, and its Premium, Support, Download and Sign up buttons take the room that
   // the search box has with an account. Measure the bar as it is with one: a bell and a picture.
   await page.run(`document.head.insertAdjacentHTML('beforeend', '<style>#global-nav-bar button[data-encore-id="buttonTertiary"]:not([data-testid]), #global-nav-bar [data-testid="signup-button"] { display: none !important } #global-nav-bar [data-testid="login-button"] { width: 88px; padding: 0; overflow: hidden }</style>')`)
+  // Themes leave the most room for window buttons on Windows, so that's what the page says it is
+  await page.run(`document.documentElement.classList.remove('spotify__os--is-linux'); document.documentElement.classList.add('spotify__os--is-windows'); document.body.classList.add('windows')`)
   const list = [['none', async () => {}]]
   for (let next = 1, pages = 0; next && pages < 3; pages++) {
     const r = await call(`themes(${next})`)

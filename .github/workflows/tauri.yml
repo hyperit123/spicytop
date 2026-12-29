@@ -1,10 +1,13 @@
-# The Rust app in tauri/, on real Windows and macOS machines: tests it against the real Spotify page (scripts/smoke-rust.js), and builds
-# and uploads the installers. Playing an actual song needs a login, so that part is done by hand with the uploaded app.
+# The Rust app in tauri/ (spicytop for Windows and macOS), on real machines: tests it against the real Spotify page (scripts/smoke-rust.js),
+# builds the installers, and lets installed older copies update to them (scripts/update-test.js) before anything is published.
+# Playing an actual song needs a login, so that part is done by hand.
 name: Rust app
 on:
   workflow_dispatch:
+  workflow_call:
   push:
-    paths: ['tauri/**', 'scripts/smoke-rust.js', '.github/workflows/tauri.yml']
+    branches: ['**']
+    paths: ['tauri/**', 'scripts/smoke-rust.js', 'scripts/update-test.js', 'scripts/fake-github.js', '.github/workflows/tauri.yml']
 
 permissions:
   contents: read
@@ -18,8 +21,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-latest, target: x86_64-pc-windows-msvc }
-          - { os: macos-15-intel, target: x86_64-apple-darwin }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, bundle: nsis }
+          - { os: macos-latest, target: aarch64-apple-darwin, bundle: dmg }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     defaults: { run: { shell: bash } }
@@ -34,7 +37,7 @@ jobs:
           path: |
             ~/.cargo/registry
             tauri/target
-          key: rust-test-${{ runner.os }}-${{ hashFiles('tauri/Cargo.lock') }}
+          key: rust-test-${{ matrix.target }}-${{ hashFiles('tauri/Cargo.lock') }}
       - run: node scripts/fetch-ublock.js --all tauri/ublock
         if: runner.os == 'Windows'
       - run: node scripts/fetch-ublock.js && node scripts/webkit-rules.js
@@ -44,7 +47,9 @@ jobs:
         working-directory: tauri
         run: |
           if [ "$RUNNER_OS" = Windows ]; then cargo test --release --target ${{ matrix.target }}; fi
-          $TAURI build --no-bundle --features smoke --target ${{ matrix.target }}
+          # calls itself 0.0.4, for the update test below
+          $TAURI build --bundles ${{ matrix.bundle }} --features smoke --target ${{ matrix.target }} --config '{"version":"0.0.4"}'
+          mkdir -p ../old && cp target/${{ matrix.target }}/release/bundle/${{ matrix.bundle }}/*.{exe,dmg} ../old/ 2>/dev/null || ls ../old/*
       - uses: actions/cache/save@v4 # also when the test fails
         if: steps.cache.outputs.cache-hit != 'true'
         with:
@@ -52,16 +57,19 @@ jobs:
             ~/.cargo/registry
             tauri/target
           key: ${{ steps.cache.outputs.cache-primary-key }}
+      - uses: actions/upload-artifact@v4
+        with: { name: "test-copy-${{ runner.os }}", path: old, if-no-files-found: error, retention-days: 1 }
       - name: Test
-        run: node scripts/smoke-rust.js tauri/target/${{ matrix.target }}/release/spicytop-rust
+        run: node scripts/smoke-rust.js tauri/target/${{ matrix.target }}/release/spicytop
 
   installer:
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-latest, target: x86_64-pc-windows-msvc, files: bundle/nsis/*.exe }
-          - { os: macos-15-intel, target: universal-apple-darwin, files: bundle/dmg/*.dmg }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, name: win-x64 }
+          - { os: windows-latest, target: aarch64-pc-windows-msvc, name: win-arm64 }
+          - { os: macos-latest, target: universal-apple-darwin, name: mac }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     defaults: { run: { shell: bash } }
@@ -72,9 +80,8 @@ jobs:
           path: |
             ~/.cargo/registry
             tauri/target
-          key: rust-installer-${{ runner.os }}-${{ hashFiles('tauri/Cargo.lock') }}
-      - run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
-        if: runner.os == 'macOS'
+          key: rust-installer-${{ matrix.target }}-${{ hashFiles('tauri/Cargo.lock') }}
+      - run: rustup target add ${{ runner.os == 'macOS' && 'x86_64-apple-darwin aarch64-apple-darwin' || matrix.target }}
       - run: node scripts/fetch-ublock.js --all tauri/ublock
         if: runner.os == 'Windows'
       - run: node scripts/fetch-ublock.js && node scripts/webkit-rules.js
@@ -83,32 +90,65 @@ jobs:
       - name: Build
         working-directory: tauri
         run: $TAURI build --target ${{ matrix.target }}
+      # The ends of these names are what updaters look for (updater.js, tauri/src/updates.rs)
+      - run: |
+          mkdir out; name=out/spicytop-$(node -p 'require("./package.json").version')
+          from=tauri/target/${{ matrix.target }}/release/bundle
+          if [ "$RUNNER_OS" = Windows ]; then cp $from/nsis/*.exe $name-${{ matrix.name }}.exe
+          else cp $from/dmg/*.dmg $name-mac-arm64.dmg; cp $from/dmg/*.dmg $name-mac-x64.dmg; fi # one app for both kinds of Mac
+          ls -l out
       - uses: actions/upload-artifact@v4
-        with:
-          name: spicytop-rust-${{ runner.os }}
-          path: tauri/target/${{ matrix.target }}/release/${{ matrix.files }}
-          if-no-files-found: error
-          retention-days: 90
-      - name: Install it and take a picture
+        with: { name: "release-${{ matrix.name }}", path: out, if-no-files-found: error, compression-level: 0, retention-days: 90 }
+
+  # What people have: the Electron version, an older Rust version, or nothing
+  update:
+    needs: [test, installer]
+    if: ${{ !cancelled() && needs.installer.result == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, from: electron, file: win-x64.exe }
+          - { os: windows-latest, from: rust, file: win-x64.exe }
+          - { os: windows-latest, from: nothing, file: win-x64.exe }
+          - { os: windows-11-arm, from: electron, file: win-arm64.exe }
+          - { os: macos-latest, from: electron, file: mac-arm64.dmg }
+          - { os: macos-latest, from: rust, file: mac-arm64.dmg }
+          - { os: macos-15-intel, from: electron, file: mac-x64.dmg }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@v4
+        with: { pattern: release-*, merge-multiple: true, path: new }
+      - uses: actions/download-artifact@v4
+        if: matrix.from == 'rust'
+        with: { name: "test-copy-${{ runner.os }}", path: old }
+      - if: matrix.from == 'electron'
+        run: gh release download v0.0.4-beta -p '*-${{ matrix.file }}' -D old
+        env: { GH_TOKEN: "${{ github.token }}" }
+      - name: Install
         run: |
-          file=$(ls tauri/target/${{ matrix.target }}/release/${{ matrix.files }}); du -h "$file"
+          file=$(ls ${{ matrix.from == 'nothing' && 'new' || 'old' }}/*${{ matrix.from != 'rust' && matrix.file || '' }})
           if [ "$RUNNER_OS" = Windows ]; then
             powershell -Command "Start-Process '$file' /S -Wait"
-            app="$LOCALAPPDATA/spicytop-rust"
-            find "$app" -maxdepth 2; du -sh "$app"; test -f "$app/ublock/manifest.json"; test -f "$app/licenses/LICENSES-rust.txt"
-            "$app/spicytop-rust.exe" --no-login --store & sleep 25
-            powershell -Command 'Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $s = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $b = New-Object System.Drawing.Bitmap $s.Width, $s.Height; [System.Drawing.Graphics]::FromImage($b).CopyFromScreen(0, 0, 0, 0, $b.Size); $b.Save("$pwd\screen.jpg", [System.Drawing.Imaging.ImageFormat]::Jpeg)'
+            app="$LOCALAPPDATA/${{ matrix.from == 'electron' && 'Programs/' || '' }}spicytop"
+            echo "APP=$app/spicytop.exe" >> "$GITHUB_ENV"; find "$app" -maxdepth 2 | head -60; du -sh "$app"
           else
-            hdiutil attach -nobrowse -mountpoint dmg "$file"
-            app=/Applications/spicytop-rust.app
-            cp -R dmg/spicytop-rust.app /Applications/; ls -R $app/Contents/Resources; du -sh $app; lipo -info $app/Contents/MacOS/spicytop-rust
-            test -f $app/Contents/Resources/webkit/rules.json; test -f $app/Contents/Resources/licenses/LICENSES-rust.txt
-            $app/Contents/MacOS/spicytop-rust --no-login --store & sleep 40
-            screencapture -x -t jpg screen.jpg
+            hdiutil attach -nobrowse -mountpoint /tmp/dmg "$file"; cp -R /tmp/dmg/spicytop.app /Applications/; hdiutil detach /tmp/dmg
+            echo "APP=/Applications/spicytop.app/Contents/MacOS/spicytop" >> "$GITHUB_ENV"; du -sh /Applications/spicytop.app
           fi
-          kill %1 || true
-          echo "::group::picture"; base64 < screen.jpg | tr -d '\r\n' | fold -w 4000 | sed 's/^/IMG:/'; echo; echo "::endgroup::"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: screenshot-${{ runner.os }}
-          path: screen.jpg
+      - name: Update
+        if: matrix.from != 'nothing'
+        env: { KEEP_RUNNING: '1' }
+        run: node scripts/fake-github.js new "v$(node -p 'require("./package.json").version')-beta" -- node scripts/update-test.js "$APP"
+      - name: Take a picture
+        if: ${{ !cancelled() }}
+        run: |
+          if [ ${{ matrix.from }} = nothing ]; then "$APP" --no-login --store & sleep 30; fi
+          if [ "$RUNNER_OS" = Windows ]; then app="$LOCALAPPDATA/spicytop"; test -f "$app/ublock/manifest.json"; test -f "$app/licenses/LICENSES-rust.txt"
+          else app=/Applications/spicytop.app/Contents; lipo -info $app/MacOS/spicytop; test -f $app/Resources/webkit/rules.json; test -f $app/Resources/licenses/LICENSES-rust.txt; fi
+          du -sh "$app"; scripts/picture.sh

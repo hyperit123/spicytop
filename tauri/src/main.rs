@@ -441,7 +441,12 @@ fn store(app: AppHandle, state: State<App>, name: String, args: Vec<Value>) -> V
             updates::check(&app);
             (nothing, "")
         }
-        "app:openReleases" | "app:installUpdate" => (Ok(open_outside(&state.updates.page()).into()), ""),
+        "app:installUpdate" => {
+            updates::install(&app);
+            (nothing, "")
+        }
+        "app:setAutoUpdate" => (updates::set_automatic(&app, on(0)), ""),
+        "app:openReleases" => (Ok(open_outside(&state.updates.page()).into()), ""),
         "app:blocker" => (Ok(blocker_view(&app)), ""),
         "app:setBlocker" => (set_blocker(&app, on(0)), "css"),
         _ => (Err("Not allowed".into()), ""),
@@ -477,12 +482,16 @@ fn spicytop_menu(app: &AppHandle) -> tauri::Result<tauri::menu::Submenu<tauri::W
         let i = MenuItemBuilder::with_id(id, label);
         if keys.is_empty() { i.build(app) } else { i.accelerator(keys).build(app) }
     };
+    let updates = &app.state::<App>().updates;
+    let (text, on) = updates.label();
+    let update = MenuItemBuilder::with_id("updates", text).enabled(on).build(app)?;
+    updates.follow(update.clone());
     SubmenuBuilder::new(app, "spicytop")
         .items(&[&item("store", "Theme store", "CmdOrCtrl+Shift+S")?, &item("lyrics", "Synced lyrics", "CmdOrCtrl+Shift+L")?, &item("themes", "Open themes folder", "")?])
         .separator()
         .items(&[&item("reload", "Reload Spotify", "CmdOrCtrl+R")?, &item("test", "Test playback", "")?])
         .separator()
-        .items(&[&item("updates", "Check for updates", "")?, &item("report", "Troubleshooting info…", "")?, &item("licences", "Licences", "")?])
+        .items(&[&update, &item("report", "Troubleshooting info…", "")?, &item("licences", "Licences", "")?])
         .separator()
         .item(&item("quit", "Quit", if cfg!(target_os = "macos") { "" } else { "Ctrl+Q" })?)
         .build()
@@ -504,7 +513,8 @@ fn on_menu(app: &AppHandle, id: &str) {
             "themes" => { let _ = load_themes(&state); tauri_plugin_opener::open_path(themes_dir(&state), None::<&str>).map_err(Into::into) }
             "reload" => { run("location.reload()"); Ok(()) }
             "test" => { run("sessionStorage.getItem('spicytop-test') ? sessionStorage.removeItem('spicytop-test') : sessionStorage.setItem('spicytop-test', '1'); location.reload()"); Ok(()) }
-            "updates" => { updates::check(&app); open_store(&app) }
+            "updates" if state.updates.ready() => { updates::install(&app); Ok(()) }
+            "updates" => { updates::check(&app); open_store(&app) } // the store shows what comes out of it
             "report" => { app.dialog().message(report(&app)).title("Troubleshooting info").show(|_| {}); Ok(()) }
             "licences" => app.path().resource_dir().map_err(Into::into).and_then(|d| tauri_plugin_opener::open_path(d.join("licenses"), None::<&str>).map_err(Into::into)),
             "quit" => { app.exit(0); Ok(()) }
@@ -517,7 +527,7 @@ fn report(app: &AppHandle) -> String {
     let state = app.state::<App>();
     let b = blocker_view(app);
     [
-        format!("spicytop {} (Rust)", app.package_info().version),
+        format!("spicytop {}", app.package_info().version),
         format!("System: {} {}", std::env::consts::OS, std::env::consts::ARCH),
         format!("Browser engine: {}", tauri::webview_version().unwrap_or_else(|e| e.to_string())),
         format!("Last playback licence: {}", state.licence.lock().unwrap()),
@@ -601,6 +611,7 @@ fn setup(app: &AppHandle) -> Res<()> {
         .title("spicytop")
         .inner_size(1200.0, 800.0)
         .background_color(DARK)
+        .theme((!cfg!(target_os = "macos")).then_some(tauri::Theme::Dark)) // the title bar, until the page says it's light ("look")
         .initialization_script(page::spotify(&device_name()))
         .zoom_hotkeys_enabled(true)
         .browser_extensions_enabled(true)
@@ -665,10 +676,12 @@ fn setup(app: &AppHandle) -> Res<()> {
             eprintln!("[spicytop] blocking ads and trackers: {e}");
         }
         open_spotify(&app, SPOTIFY);
+        updates::start(&app);
         if has_arg("--store") {
             let _ = open_store(&app);
         }
-        if app.state::<App>().store.refresh_class_map().unwrap_or(false) {
+        let store = &app.state::<App>().store;
+        if store.refresh_class_map().unwrap_or(false) | store.refresh_imports().unwrap_or(false) {
             emit(&app, "main", "css:changed", Value::Null);
         }
     });

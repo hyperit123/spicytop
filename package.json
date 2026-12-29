@@ -1,6 +1,6 @@
 {
   "name": "spicytop",
-  "version": "0.0.4",
+  "version": "0.0.5",
   "private": true,
   "description": "Spotify web player for the desktop, with themes, extensions and synced lyrics",
   "homepage": "https://github.com/hyperit123/spicytop",
@@ -12,6 +12,7 @@
     "start": "electron .",
     "postinstall": "node scripts/fetch-ublock.js",
     "test-blocker": "node scripts/test-blocker.js",
+    "test-css": "node scripts/test-css.js",
     "vmp-sign": "node scripts/vmp.js",
     "dist": "electron-builder",
     "dist:win": "electron-builder --win",

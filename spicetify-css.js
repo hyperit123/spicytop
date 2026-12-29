@@ -83,6 +83,14 @@ const WEB = {
   'lyrics-lyricsContent-text': `${id('lyrics-line')}>*`
 }
 
+// Themes also ask which system they're on, nearly always to leave room for window buttons: Spotify's own window on Windows and macOS
+// has them inside the page. spicytop has a normal title bar, like Spotify's desktop app on Linux, so that's what they get to see.
+// `windows` is what the scripts of Hazy and its relatives put on the body.
+const FRAME = {
+  'spotify__os--is-windows': false, 'spotify__os--is-macos': false, windows: false,
+  'spotify__os--is-linux': true, 'spotify__container--is-desktop': true
+}
+
 let names = new Map() // readable name -> hashes
 let byHash = {}
 let memo = new Map()
@@ -103,6 +111,11 @@ function use(map) {
 function expand(cls) {
   if (memo.has(cls)) return memo.get(cls)
   let out = '.' + cls
+  if (Object.hasOwn(FRAME, cls)) {
+    out = FRAME[cls] ? `:is(.${cls},:where(:root))` : `.${cls}:not(*)`
+    memo.set(cls, out)
+    return out
+  }
   const component = /^e-\d+-(.+)$/.exec(cls) // Encore's version number changes: .e-9960-button -> any version
   if (component) out = `:is(.${cls},[class$="-${component[1]}"],[class*="-${component[1]} "])`
   else {
@@ -147,11 +160,41 @@ const end = (s, what, at) => { const i = s.indexOf(what, at); return i < 0 ? s.l
 // The web player's page grid has a banner row above the top bar that the desktop app doesn't. A theme that lays the grid out
 // itself doesn't name that row, and the top bar, which starts in it, ends up off the grid.
 const ownGrid = css => /grid-template(-areas)?\s*:[^;}]*["'][^;}]*\bglobal-nav\b/.test(css) && !/\btop-banner\b/.test(css)
-const compat = sheets => (sheets.some(ownGrid)
-  ? translate(`/* spicytop: desktop layout */
-#global-nav-bar{grid-area:global-nav}
-.Root__top-container>div:first-child:empty{display:none}
-`)
-  : '')
+// On the desktop, the top bar lies over the page's padding at the top. Here it has a row of its own, so a theme that makes that padding
+// big enough for the bar gets an empty strip above it. The page's own padding there is the gap between the panels.
+const px = v => Math.max(0, ...[...v.matchAll(/([\d.]+)(px|rem)/g)].map(([, n, unit]) => n * (unit === 'rem' ? 16 : 1)))
+const top = v => { // the first of a padding's values
+  let depth = 0
+  for (let i = 0; i < v.length; i++) {
+    if (v[i] === '(') depth++
+    else if (v[i] === ')') depth--
+    else if (!depth && /\s/.test(v[i])) return v.slice(0, i)
+  }
+  return v
+}
+const strip = css => [...css.matchAll(/\.Root__top-container\s*(?:,[^{}]*)?\{([^{}]*)\}/g)].some(([, body]) =>
+  [...body.matchAll(/(?:^|[;\s])padding(?:-top|-block|-block-start)?\s*:([^;]*)/g)].some(([, v]) => px(top(v.trim())) >= 24))
+const compat = sheets => {
+  const grid = sheets.some(ownGrid)
+  const css = (grid ? '#global-nav-bar{grid-area:global-nav}\n.Root__top-container>div:first-child:empty{display:none}\n' : '') +
+    (!grid && sheets.some(strip) ? ':root:root:root:root .Root__top-container{padding-top:var(--panel-gap,8px)!important}\n' : '')
+  return css && translate('/* spicytop: desktop layout */\n' + css)
+}
 
-module.exports = { translate, selector, readable, use, compat }
+// Some themes are one line that loads the real CSS from elsewhere. files: { address: CSS }, what the store has fetched of that.
+// Imports of anything else (mostly fonts) move to the top, the only place where they count.
+const IMPORT = /@import\s+(?:url\(\s*["']?([^"')]+)["']?\s*\)|["']([^"']+)["'])\s*;/gi
+function inline(css, files = {}) {
+  if (!css.includes('@import')) return css
+  const rest = []
+  const open = (text, inside) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(IMPORT, (all, a, b) => {
+    const url = a || b
+    if (Object.hasOwn(files, url)) return inside.includes(url) ? '' : `${open(files[url], [...inside, url])}\n`
+    rest.push(all)
+    return ''
+  })
+  const out = open(css, [])
+  return rest.join('\n') + out
+}
+
+module.exports = { translate, selector, readable, use, compat, inline }

@@ -10,11 +10,11 @@ const ownCss = `#global-nav-bar a[href="/download"], a[role="menuitem"][href*="s
 const noUpsells = `#global-nav-bar button[data-testid="upgrade-button"],
 a[role="menuitem"][href*="/premium/?ref=web_loggedin_upgrade_menu"] { display: none !important; }`
 
-// scheme: the store theme's colours or null, theme: its CSS or null, snippets: [{ title, code }] that are on,
+// scheme: the store theme's colours or null, theme: its CSS or null, imports: { address: CSS } that the theme loads, snippets: [{ title, code }] that are on,
 // files: the themes folder, lyrics: lyrics.css, blocker: is it on?
-function sheets({ scheme, theme, snippets, files, lyrics, blocker }) {
+function sheets({ scheme, theme, imports, snippets, files, lyrics, blocker }) {
   const own = snippets.map(s => `/* ${String(s.title).replace(/\*\//g, '')} */\n${s.code}`)
-  if (theme != null) own.unshift(schemeVars(fillScheme(scheme)) + theme)
+  if (theme != null) own.unshift(schemeVars(fillScheme(scheme)), spicetifyCss.inline(theme, imports))
   // the bridge goes in before any theme or snippet, so they can all override it
   return [bridgeCss(palette(scheme)), ownCss, blocker && noUpsells, lyrics, spicetifyCss.compat(own), ...[...files, ...own].map(spicetifyCss.translate)].filter(Boolean)
 }

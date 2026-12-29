@@ -1,67 +1,55 @@
-# Builds the Windows and Linux installers on their own OS and starts the result there (scripts/smoke.js).
-# No macOS here: that build is made and signed on a Mac with `npm run dist:mac`. test-release.yml tests the published files.
-# Playback needs a signed Windows build: add the castlabs EVS login as the repository secrets EVS_ACCOUNT_NAME and
-# EVS_PASSWD. Without them everything is still built and tested, but that build can't play songs.
+# The Electron app in this folder (spicytop for Linux): builds the packages, starts them (scripts/smoke.js) and lets installed older
+# copies update to them (scripts/update-test.js). Windows and macOS get the Rust app: tauri.yml.
 name: Build
 on:
   workflow_dispatch:
     inputs:
       themes: { description: Also try the store's themes and snippets, type: boolean, default: false }
+  workflow_call:
   pull_request:
-  push:
-    tags: ['v*']
 
 permissions:
   contents: read
 
 jobs:
-  build:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-          - os: ubuntu-latest
-    runs-on: ${{ matrix.os }}
+  linux:
+    runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      EVS_NO_ASK: '1'
-    defaults:
-      run:
-        shell: bash
+    env: { SPICYTOP_THEMES: "${{ inputs.themes && '1' || '' }}" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: npm }
       - run: npm ci
-      - name: Set up signing
-        if: runner.os != 'Linux'
-        env: # only this step sees the login; the build uses the session it leaves behind
-          EVS_ACCOUNT_NAME: ${{ secrets.EVS_ACCOUNT_NAME }}
-          EVS_PASSWD: ${{ secrets.EVS_PASSWD }}
-        run: |
-          if [ -n "$EVS_ACCOUNT_NAME" ]; then python -m pip install castlabs-evs && python -m castlabs_evs.account reauth
-          else echo "SPICYTOP_UNSIGNED=1" >> "$GITHUB_ENV"; echo "::warning::No EVS secrets: this build will not play songs"; fi
-      - run: npm run dist
-      - name: Start the app (Windows)
-        if: runner.os == 'Windows'
-        env: { SPICYTOP_THEMES: "${{ inputs.themes && '1' || '' }}" }
-        run: npm run smoke -- release/win-unpacked/spicytop.exe
-      # Installed, as a user has it: Chromium's sandbox needs the AppArmor profile from the package
-      - name: Start the installed app (Linux)
-        if: runner.os == 'Linux'
-        env: { SPICYTOP_THEMES: "${{ inputs.themes && '1' || '' }}" }
-        run: |
-          sudo apt-get update -qq && sudo apt-get install -y ./release/*-amd64.deb xvfb
-          xvfb-run -a npm run smoke -- /opt/spicytop/spicytop
-      - name: Start the AppImage (Linux)
-        if: runner.os == 'Linux'
-        run: xvfb-run -a npm run smoke -- release/*-x86_64.AppImage
+      - run: npm run test-blocker
+      - run: npm run test-css
+      - run: npm run dist:linux
       - uses: actions/upload-artifact@v4
-        if: always()
         with:
-          name: spicytop-${{ runner.os }}
+          name: release-linux
           path: |
-            release/*.exe
             release/*.AppImage
             release/*.deb
+          if-no-files-found: error
+          compression-level: 0
+      - run: sudo apt-get update -qq && sudo apt-get install -y xvfb libnss3-tools
+      # Installed, as a user has it: Chromium's sandbox needs the AppArmor profile from the package
+      - name: Start the installed app
+        run: |
+          sudo apt-get install -y ./release/*-amd64.deb
+          xvfb-run -a npm run smoke -- /opt/spicytop/spicytop
+      - name: Start the AppImage
+        run: xvfb-run -a npm run smoke -- release/*-x86_64.AppImage
+      - name: Update from 0.0.4
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release download v0.0.4-beta -p '*-linux-amd64.deb' -p '*-linux-x86_64.AppImage' -D old
+          sudo apt-get install -y --allow-downgrades ./old/*.deb
+          mkdir -p ~/Apps && cp old/*.AppImage ~/Apps/'My spicytop.AppImage' && chmod +x ~/Apps/*.AppImage
+          mkdir new && cp release/*.deb release/*.AppImage new/
+          # nobody is here to type a password, so sudo stands in for the pkexec dialog
+          mkdir bin && printf '#!/bin/sh\nexec sudo "$@"\n' > bin/pkexec && chmod +x bin/pkexec
+          unset GH_TOKEN; export PATH="$PWD/bin:$PATH"; tag="v$(node -p 'require("./package.json").version')-beta"
+          for app in /opt/spicytop/spicytop ~/Apps/'My spicytop.AppImage'; do
+            xvfb-run -a node scripts/fake-github.js new "$tag" -- node scripts/update-test.js "$app"
+          done

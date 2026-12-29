@@ -1,7 +1,10 @@
 # spicytop
 
 A Vesktop-style desktop wrapper for the Spotify web player, with themes, extensions and synced lyrics.
-Runs on Windows, macOS and Linux (x64 and ARM). Not on phones: Electron doesn't exist there.
+Runs on Windows, macOS and Linux (x64 and ARM). Not on phones.
+
+It's two apps with the same page code: on Windows and macOS a small [Rust app](tauri/README.md) that uses the browser engine the system already has,
+and on Linux an Electron app, because the engine there can't play protected songs.
 
 ## Installers
 
@@ -9,71 +12,62 @@ Download from [Releases](https://github.com/hyperit123/spicytop/releases). This 
 
 | System | File | First start |
 |---|---|---|
-| Windows 10/11 | `spicytop-…-win-x64.exe` (`-arm64` for ARM PCs) | SmartScreen may warn about an unknown publisher: **More info → Run anyway** |
-| macOS | `spicytop-…-mac-arm64.dmg` (`-x64` for Intel) | On another Mac: System Settings → Privacy & Security → **Open Anyway** |
+| Windows 10/11 | `spicytop-…-win-x64.exe` (`-win-arm64` for ARM PCs) | SmartScreen may warn about an unknown publisher: **More info → Run anyway** |
+| macOS 12 or newer | `spicytop-…-mac-arm64.dmg` (or `-x64`: they're the same) | System Settings → Privacy & Security → **Open Anyway** |
 | Debian, Ubuntu, Mint | `spicytop-…-linux-amd64.deb` (or `-arm64`) | |
 | Other Linux | `spicytop-…-linux-x86_64.AppImage` (or `-arm64`) | `chmod +x` it first |
 
-- Those warnings are there because the app has no paid Microsoft/Apple certificate. That is separate from the playback signature below.
+- Those warnings are there because the app has no paid Microsoft/Apple certificate.
 - **Updates:** from 0.0.3 on, spicytop checks these releases itself, shortly after it starts and then every 6 hours, and downloads
   a new one in the background. A green dot on the store button means it's ready: open the store and press **Restart to update**. Nothing is installed without that click.
   - The bottom of the store has **Check for updates** (also in the spicytop menu) and a switch for the automatic part.
-  - Your login, themes and settings stay. macOS may ask for access to "spicytop Safe Storage" afterwards: choose **Always Allow**. The `.deb` asks for your password.
+  - Your login, themes and settings stay. The `.deb` asks for your password.
+  - From 0.0.4 or older to 0.0.5 or newer on Windows and macOS, the app changes from Electron to Rust: themes, extensions and settings come along, but you log in to Spotify once more.
   - A copy that runs from source only tells you about a new version; `git pull` updates it.
-- Building them yourself: `npm run dist:all` on a Mac makes all of these in `release/`. `npm run dist` builds for the computer you're on; `dist:win`, `dist:mac` and `dist:linux` pick one system. macOS installers can only be built on a Mac.
-- The first start downloads Widevine from Google (a few seconds). Linux restarts the app once after that.
-- **Something not working?** Menu → spicytop → **Troubleshooting info…** shows whether Widevine and the playback signature are in order.
+- Linux: the first start downloads Widevine from Google (a few seconds) and restarts the app once after that.
+- **Something not working?** Menu → spicytop → **Troubleshooting info…** shows what playback depends on.
   On Windows and Linux, press Alt to show the menu.
 
-**In the works:** a much smaller version in Rust for Windows and macOS, see [tauri/](tauri/README.md).
+## Building
 
-## Playback signature (why songs skip)
+Pushing a tag like `v0.0.5-beta` builds everything on GitHub's machines, tests it and puts it in a draft release (`.github/workflows/release.yml`).
+On your own computer: [tauri/README.md](tauri/README.md) for Windows and macOS, `npm run dist:linux` for Linux.
 
-Spotify only sends songs to a player whose program file carries a production Widevine (VMP) signature. Without it, its licence
-server answers 403 and every track skips after a few seconds. This goes for Windows and macOS; Linux doesn't need one.
-The signature belongs to one exact program file, so a copied `node_modules` or a renamed `.exe` doesn't work.
+## Running the Electron app from source
 
-The builds above are signed as part of `npm run dist`. It takes a free castlabs EVS account and Python 3, set up once on the
-computer that builds (on Windows, type `py -3` instead of `python3`):
-
-```bash
-python3 -m pip install --upgrade castlabs-evs
-```
-```bash
-python3 -m castlabs_evs.account signup
-```
-
-People who install a finished build need none of this. If signing says your login expired, run the second command with `reauth` instead of `signup`.
-
-## Running from source
-
-Needs [Node.js](https://nodejs.org) 22.12 or newer. Same commands on every OS:
+Needs [Node.js](https://nodejs.org) 22.12 or newer. This is the Linux app, but it also runs on Windows and macOS:
 
 ```bash
 npm install
 ```
 ```bash
-npm run vmp-sign
-```
-```bash
 npm start
 ```
 
-- `npm run vmp-sign` signs the Electron in `node_modules` (see above). Repeat it whenever Electron is reinstalled or upgraded; on Linux it does nothing.
+- On Windows and macOS, songs skip after a few seconds until you sign it: Spotify only sends songs to a program file with a production Widevine (VMP) signature.
+  That takes a free castlabs EVS account and Python 3. Set it up once (on Windows, type `py -3` instead of `python3`), then run `npm run vmp-sign`, and again whenever
+  Electron is reinstalled or upgraded. If it says your login expired, use `reauth` instead of `signup`.
+
+  ```bash
+  python3 -m pip install --upgrade castlabs-evs
+  ```
+  ```bash
+  python3 -m castlabs_evs.account signup
+  ```
 - `npm run smoke` starts the app with an empty profile and checks the login page, the web player without an account (`--no-login`), Widevine, shortcuts, store and DRM licence. No Spotify login needed.
   `npm run smoke -- <path to the app>` does the same for a finished build.
-- `.github/workflows/build.yml` builds and smoke-tests on real Windows and Linux machines (Actions tab → Build → Run workflow, or a pull request).
+- `.github/workflows/build.yml` builds the Linux packages, starts them and tries an update from 0.0.4 (Actions tab → Build → Run workflow, or a pull request). `tauri.yml` does the same for Windows and macOS.
   `test-release.yml` installs the published release files on Windows, macOS and Linux and starts them.
 - pnpm works too; `pnpm-workspace.yaml` allows Electron's build script, which pnpm blocks by default.
 
-**Mac app for development:** `npm run mac-app` builds `dist/spicytop.app`, which runs this folder's code, so code changes need no
+**Mac app for development (Electron):** `npm run mac-app` builds `dist/spicytop.app`, which runs this folder's code, so code changes need no
 rebuild. Open it with `npm run app`. Rebuild after moving this folder or after re-installing / re-signing Electron
 (run `npm run vmp-sign` first). The first launch may ask for Keychain access to "spicytop Safe Storage": allow it,
 or you'll be logged out of Spotify.
 
 **Icon:** `assets/icon.svg` (original artwork); `npm run icons` renders `icon.png`, `icon.ico` and `assets/linux/` from it.
 
-Playback uses Widevine through [castlabs Electron](https://github.com/castlabs/electron-releases).
+On Linux, playback uses Widevine through [castlabs Electron](https://github.com/castlabs/electron-releases). Windows and macOS bring their own DRM.
 
 ## Features
 
@@ -99,6 +93,7 @@ Playback uses Widevine through [castlabs Electron](https://github.com/castlabs/e
   - Theme/extension lists come from GitHub's search API, unauthenticated: ~10 searches/min.
 - **Extensions** tab (experimental): Spicetify extensions such as Spicy Lyrics. They are other people's code running inside your Spotify session, so only install ones you trust.
   - Needs Spicetify's wrapper (`vendor/`, LGPL-2.1) plus `ext/bootstrap.js`, which finds the web player's internals at runtime instead of patching Spotify's code like the desktop CLI does. Some of the `Spicetify` API is missing on the web player, so not every extension will work.
+  - macOS: only extensions that don't load code from elsewhere work, because Spotify's Content-Security-Policy can't be removed there. That leaves out Spicy Lyrics, for one.
   - While an extension is enabled, Spotify's Content-Security-Policy is removed from the page (extensions load code and call APIs from other hosts), and CORS headers are rewritten for requests the Spotify page makes to other public https hosts (extension backends usually only allow Spotify's desktop origin). Turning every extension off restores both. The same goes for a theme's script.
   - Spicy Lyrics installs and its UI shows up, but its lyrics API (api.spicylyrics.org) answers "Request blocked" to the web player, so no lyrics load. That's the service refusing the client, nothing to fix here. Other extensions depend on their own backends; only Spicy Lyrics was tried.
   - Installing the first one, or turning any off, reloads Spotify (playback stops). Custom apps (`spicetify-apps`) aren't supported.

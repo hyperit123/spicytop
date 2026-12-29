@@ -7,7 +7,7 @@
 - Extensions: Spicetify wrapper (`vendor/`, patched for the web player) + `ext/bootstrap.js` (finds the web player's platform at runtime, shims `showNotification` / `CosmosAsync`). Loader in `ext-host.js`.
   While an extension is on: page CSP removed, and CORS headers rewritten for the page's requests to other public https hosts.
 
-## Windows and Linux (2026-12-29)
+## Windows and Linux with Electron (2026-12-29; Windows and macOS up to 0.0.4)
 - **Why Windows didn't work:** no signed Windows build existed. The VMP signature (`<exe>.sig`) covers the .exe itself, `vmp-sign` called
   `python3` (on Windows usually a Microsoft Store stub), and the only packager was the Mac shell script. castlabs releases from
   December 2026 on, ours included, ship without any signature, so an unsigned start always fails.
@@ -24,7 +24,7 @@
 - `scripts/smoke.js` tests a build with a temporary profile, including the licence from castlabs' VMP Lab. DevTools key events don't
   trigger app shortcuts, so it sends them from the main process over `--inspect`.
 - Tested on macOS: source, `dist/spicytop.app`, and the Windows/Linux code paths with `process.platform` faked.
-- Tested on real Windows, Linux and macOS machines by `.github/workflows/`: `build.yml` (own builds) and `test-release.yml` (the published files).
+- Tested on real machines by `.github/workflows/`: `build.yml` (own Linux builds), `tauri.yml` (Windows and macOS) and `test-release.yml` (the published files).
 
 ## Updates (`updater.js`, 2026-12-29)
 - Same flow as DashHub: background check and download, then "Restart to update". DashHub uses Tauri's updater; the Electron counterpart
@@ -42,8 +42,8 @@
 - `original-fs`, because Electron's `fs` treats the `app.asar` in the new version as a folder.
 - Tested for real: a build calling itself 0.0.1 updated to the public 0.0.2 on macOS, Linux and Windows, and kept its cookies (macOS). Offline, rate limit, wrong or changed file,
   lost connection and a write-protected folder all leave the old version running (macOS).
-- `scripts/update-test.js <app>` lets an installed copy with a lower version number update to the newest release. `test-update.yml` does that on
-  Windows, macOS and Linux (x64 and ARM, .deb and AppImage) with a build that calls itself 0.0.1, by hand or after each release.
+- `scripts/update-test.js <app>` lets an installed older copy update to the newest release. `test-update.yml` does that with the published 0.0.4 on
+  Windows, macOS and Linux (x64 and ARM, .deb and AppImage), by hand or after each release.
 
 ## Login page and "get the app" buttons (0.0.4, 2026-12-29)
 - Every "get the app" button in the web player hangs on one value, `preferredAppToInstall`, which is "none" when the page runs as an installed
@@ -61,6 +61,8 @@
 ## Ads, trackers and privacy (2026-12-29)
 - uBlock Origin Lite itself doesn't run in Electron 45: its service worker stops at the missing `chrome.commands`, and there is no `declarativeNetRequest`
   either, so it loads but blocks nothing. `blocker-rules.js` applies its rule files instead, `blocker.js` connects that to `webRequest.onBeforeRequest`.
+- `npm install` boils the lists down to `vendor/ublock/spotify.txt`: only rules that can apply to Spotify's pages, sorted by domain, so a request looks up its
+  few rules instead of going through all of them (10 ms to load and 0.02 ms per request; it was 64-173 ms and 0.3 ms). Compared with the plain way on 77,000 requests: same answers.
 - Only one `onBeforeRequest` listener can exist per session. Anything else that needs it has to go through `blocker.js`.
 - Left out: rules that change headers or remove tracking parameters, and hiding elements.
 - Audio ads load as `media` and songs through `fetch`, and the lists rely on that difference. If Spotify ever plays songs as plain `media`, they turn into
@@ -87,10 +89,36 @@
   after it, so an extra rule lets everything through until the app closes.
 - To check the Mac code on Linux: `cargo check --target x86_64-apple-darwin`, with `CC_x86_64_apple_darwin` set to a script that only creates the output file.
 - WebKitGTK shows its own error page when a load fails, and the webview then gives the address that failed. Ask the page (`location`) instead.
-- It uses the Electron app's data folder, so themes and extensions carry over. It is called `spicytop-rust` until it replaces the Electron builds.
-- Don't put its installers in a release under names ending in `-win-x64.exe` and so on: the Electron app's updater would install them.
+- It uses the Electron app's data folder, so themes and extensions carry over.
 - On a Mac, Tauri's icon list only takes sizes that exist in an `.icns`: no 1024 px PNG at normal scale.
 - Not tested: a real login and a real song.
+
+## From Electron to Rust on Windows and macOS (0.0.5)
+- The Rust app's files have the names that the old updater looks for, so 0.0.4 installs it like any update. Keep those names (`tauri.yml`), and `spicytop.app` as the name inside the `.dmg`.
+- macOS: the old updater swaps the app itself, nothing special needed. Both Mac files are the same universal app.
+- Windows: the old updater starts the installer with `--updated`, which Tauri's installer doesn't know. `tauri/replace-electron.nsh` starts it again with `/P /R` (only a
+  progress window, then start the app), and runs the old uninstaller first. That one waits for the old app to close, and keeps `%APPDATA%\spicytop`.
+- The new app removes what Chromium kept in that folder (its cache and Widevine), 15 seconds after a start.
+- `tauri/src/updates.rs` is `updater.js` in Rust. On Windows it starts its own installer with `/P /R /UPDATE`.
+- Testing an update before it's published: `scripts/fake-github.js` makes a test machine believe it's GitHub. `tauri.yml` updates a real 0.0.4 and an older
+  Rust build with it on every kind of machine; `build.yml` does that for Linux.
+- Releases: push a tag, `release.yml` builds, tests and makes a draft. Linux needs no EVS signature, so nothing needs a Mac or a castlabs account any more.
+
+## How heavy is it? (measured on GitHub's machines, web player without an account)
+| | page opens | Spotify shown | own memory |
+|---|---|---|---|
+| Linux, Electron 0.0.4 (3 machines) | 199-260 ms | 1.0-1.2 s | 533-538 MB |
+| Linux, Electron 0.0.5 (same machines) | 209-273 ms | 1.1-1.3 s | 480-524 MB |
+| Windows, Electron (2 runs) | 158-216 ms | 1.0-1.2 s | 278-300 MB |
+| Windows, Rust (2 runs) | 358-507 ms | 1.7-2.0 s | 303-375 MB |
+
+- `scripts/measure.js` does this. Two runs of the same thing easily differ by 50 MB or 0.2 s, so only compare apps that took turns on the same machine. macOS wasn't measured.
+- The Rust app isn't lighter while it runs: WebView2 is Chromium too, and it runs all of uBlock Origin Lite. What it saves is the download (7-9 MB instead of about 120) and the signature.
+- Linux has about 73 MB of drawing without a graphics card in it, which a normal PC doesn't have, and 81 MB for Widevine's own process.
+- Tried on Linux, with nothing to show for it: keeping compiled code sooner (`v8CacheOptions`), `session.preconnect`, `--js-flags=--optimize-for-size`, no spare page process,
+  the network in the main process, and asking Chromium to give memory back (5-10 MB).
+- No other engine for Linux: the CEF builds have no AAC, and WebKitGTK has no Widevine.
+- The store's page goes away a minute after it's closed (`store-view.js`), unless there's unsaved CSS in it.
 
 ## Open bugs
 
@@ -167,6 +195,12 @@
 - On a playlist page the rules of the 91 most popular themes that match something went from 5% to 17%, snippets from 8% to 47%. The rest is for other
   pages, states and old Spotify versions, so 100% isn't the goal.
 - `compat()` handles themes that lay out the page grid themselves: the web player has an extra `top-banner` row that they don't know.
+- Themes leave room for the window buttons that Spotify's own window has inside the page on Windows and macOS: Hazy an empty strip of 68 px and a
+  light box in the corner, others alike. spicytop has a normal title bar, so theme CSS and scripts always see the Linux layout (`FRAME`), and
+  `compat()` takes back a tall padding above the top bar.
+- Some themes are one `@import` of the real CSS (Hazy, from jsDelivr). The store fetches that when it installs the theme and once a day after that
+  (`theme-imports.json`), so that it gets translated like other CSS. Before, most of Hazy's rules matched nothing.
+- `npm run test-css` checks all of this without starting the app; `scripts/themes.js` looks for strips and boxes on the real page.
 - Theme scripts are opt-in (`setThemeScripts`) and run through `ext-host.js`. There `document.querySelector` etc. understand the readable names too.
 - `themes/example.css` used to force a dark green background over every theme on each new install. It only has comments now, and `loadThemes` skips the old one.
 - `SPICYTOP_THEMES=1 npm run smoke` tries the most popular themes and all snippets; so does the Build workflow with `themes` ticked.

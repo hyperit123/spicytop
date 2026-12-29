@@ -29,11 +29,22 @@ header { flex-wrap: wrap; gap: 10px 16px; }
 .hint { color: var(--muted); font-size: 12px; }
 .empty { grid-column: 1 / -1; color: var(--muted); margin: 0; }
 #q { margin-left: auto; width: 260px; background: var(--elevated); border: 1px solid var(--border); border-radius: 16px; color: inherit; padding: 6px 12px; font: inherit; }
-#active { padding: 10px 20px; background: var(--main); border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 12px; min-height: 46px; }
-#active .none { color: var(--muted); }
-#active .btn { flex: none; white-space: nowrap; }
-#active .none { flex: 0 1 auto; }
-#active select { background: var(--elevated); color: inherit; border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; font: inherit; }
+@media (max-width: 800px) { /* two rows: name and close button, then tabs and search */
+  h1 { flex: 1 1 60%; }
+  #close { order: 1; }
+  nav { order: 2; gap: 2px; }
+  nav button { padding: 6px 10px; }
+  #q { order: 3; flex: 1 1 110px; min-width: 110px; max-width: none; margin-left: 0; }
+}
+#active { padding: 10px 20px; background: var(--main); border-bottom: 1px solid var(--border); display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-height: 58px; }
+#active .what { flex: 1 1 120px; min-width: 0; display: flex; flex-direction: column; }
+#active .what > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#active .what b { font-size: 15px; }
+#active .what span { color: var(--muted); font-size: 12px; }
+#active .do { display: flex; flex-wrap: wrap; gap: 8px; }
+#active .ask { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, #e0a800 14%, var(--main)); color: color-mix(in srgb, #e0a800 40%, var(--text)); font-size: 13px; }
+#active .ask span { flex: 1 1 240px; }
+#active select { max-width: 160px; background: var(--elevatedHighlight); color: inherit; border: 0; border-radius: 16px; padding: 6px 12px; font: inherit; cursor: pointer; }
 #msg { margin: 0; padding: 0 20px; min-height: 0; }
 #msg:not(:empty) { padding: 10px 20px; background: color-mix(in srgb, #e5484d 14%, var(--main)); color: color-mix(in srgb, #e5484d 40%, var(--text)); }
 #msg.info:not(:empty) { background: color-mix(in srgb, var(--accent) 14%, var(--main)); color: var(--text); }

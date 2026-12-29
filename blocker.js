@@ -31,7 +31,7 @@ function origin(d) {
 
 function setup() {
   try { on = JSON.parse(fs.readFileSync(settingsFile(), 'utf8')).on !== false } catch { /* never switched: on */ }
-  try { decide = load(DIR, PAGES) } catch (e) { return console.error('[spicytop] no ad and tracker blocking:', e.message) }
+  try { decide = load(DIR) } catch (e) { return console.error('[spicytop] no ad and tracker blocking:', e.message) }
 
   protocol.handle(EMPTY, req => {
     const name = path.basename(new URL(req.url).pathname)

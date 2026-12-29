@@ -93,6 +93,26 @@ pub fn json(url: &str, headers: &[(&str, &str)]) -> Res<Option<Value>> {
     }
 }
 
+/// A big file, straight to the disk. `progress` gets the bytes so far.
+pub fn download(url: &str, to: &std::path::Path, size: u64, mut progress: impl FnMut(u64)) -> Res<()> {
+    use std::io::{Read, Write};
+    let mut res = FOLLOW.get(url).config().timeout_global(Some(Duration::from_secs(20 * 60))).build().header("User-Agent", UA).call()?;
+    if !res.status().is_success() {
+        return Err(format!("GitHub answered HTTP {}", res.status().as_u16()).into());
+    }
+    let (mut from, mut file) = (res.body_mut().with_config().limit(size + 1).reader(), std::fs::File::create(to)?);
+    let (mut part, mut done) = (vec![0; 1 << 16], 0);
+    loop {
+        let n = from.read(&mut part)?;
+        if n == 0 {
+            return Ok(file.sync_all()?);
+        }
+        file.write_all(&part[..n])?;
+        done += n as u64;
+        progress(done);
+    }
+}
+
 /// Is there a way to this site right now? What it answers doesn't matter.
 pub fn reachable(url: &str) -> bool {
     DIRECT.head(url).call().is_ok()
