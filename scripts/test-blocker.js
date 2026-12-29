@@ -51,6 +51,8 @@ const stopped = [
   ['media', 'https://audio-fa.scdn.co/mp3-ad/abc', 'get', 'redirect']
 ]
 
+if (require.main !== module) { module.exports = { through, stopped }; return }
+
 let failed = 0
 const check = ([type, url, method, want], stop) => {
   const got = decide({ url, from: url.includes('/recaptcha/') ? 'accounts.spotify.com' : PAGE, type, method })

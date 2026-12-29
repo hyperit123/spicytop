@@ -7,6 +7,8 @@ mod net;
 mod page;
 mod store;
 mod updates;
+#[cfg(target_os = "macos")]
+mod webkit;
 #[cfg(windows)]
 mod webview2;
 
@@ -165,13 +167,22 @@ fn load_themes(app: &App) -> Res<Vec<String>> {
     Ok(css.filter(|c| c.replace('\r', "").trim() != OLD_EXAMPLE).collect())
 }
 
-// ---------- ads and trackers: uBlock Origin Lite itself, as an extension in WebView2 ----------
-fn ublock_dir(app: &AppHandle) -> Option<PathBuf> {
-    let dir = app.path().resource_dir().ok()?.join("ublock");
-    (cfg!(windows) && dir.join("manifest.json").exists()).then_some(dir)
+// ---------- ads and trackers: uBlock Origin Lite itself, as an extension in WebView2, and its lists in WebKit's own filtering ----------
+#[cfg(target_os = "macos")]
+use webkit::blocker as switch_blocker;
+#[cfg(windows)]
+use webview2::blocker as switch_blocker;
+#[cfg(target_os = "linux")]
+fn switch_blocker(_: &Webview, _: &std::path::Path, _: bool, done: impl Fn(bool)) {
+    done(false)
+}
+fn blocker_dir(app: &AppHandle) -> Option<PathBuf> {
+    let (dir, file) = if cfg!(windows) { ("ublock", "manifest.json") } else { ("webkit", "rules.json") };
+    let dir = app.path().resource_dir().ok()?.join(dir);
+    dir.join(file).exists().then_some(dir)
 }
 fn blocker_view(app: &AppHandle) -> Value {
-    let there = ublock_dir(app).is_some();
+    let there = blocker_dir(app).is_some();
     json!({ "on": there && *app.state::<App>().blocker.lock().unwrap(), "available": there })
 }
 fn set_blocker(app: &AppHandle, on: bool) -> Res<Value> {
@@ -179,9 +190,8 @@ fn set_blocker(app: &AppHandle, on: bool) -> Res<Value> {
     *state.blocker.lock().unwrap() = on;
     fs::create_dir_all(&state.user_data)?;
     fs::write(state.user_data.join("blocker.json"), json!({ "on": on }).to_string())?;
-    #[cfg(windows)]
-    if let (Some(dir), Some(view)) = (ublock_dir(app), main_view(app)) {
-        webview2::blocker(&view, &dir, on, |_| {});
+    if let (Some(dir), Some(view)) = (blocker_dir(app), main_view(app)) {
+        switch_blocker(&view, &dir, on, |_| {});
     }
     Ok(blocker_view(app))
 }
@@ -306,6 +316,11 @@ fn page(app: AppHandle, state: State<App>, name: String, args: Vec<Value>) -> Re
                 if arg(0) == 403 && !state.warned.swap(true, SeqCst) {
                     app.dialog().message("Spotify refused the playback licence (403), so songs won't play here.").title("spicytop").show(|_| {});
                 }
+            }
+            // WebKit can block an audio ad but not put silence in its place, so the page does that
+            "audio-ads" => {
+                let dir = blocker_dir(&app).filter(|_| !cfg!(windows) && *state.blocker.lock().unwrap());
+                return Ok(dir.and_then(|d| fs::read(d.join("audio-ads.json")).ok()).and_then(|f| serde_json::from_slice(&f).ok()).unwrap_or_default());
             }
             "ext:active" => {
                 let ids: Vec<String> = state.store.active_extensions().into_iter().map(|e| e.0).collect();
@@ -582,15 +597,17 @@ fn setup(app: &AppHandle) -> Res<()> {
     let app = app.clone();
     thread::spawn(move || {
         allow_extensions(&app);
-        #[cfg(windows)]
         if let Some(view) = main_view(&app) {
-            let handle = app.clone();
-            webview2::watch(&view, move || show_offline(&handle));
-            if let Some(dir) = ublock_dir(&app) {
+            #[cfg(windows)]
+            {
+                let handle = app.clone();
+                webview2::watch(&view, move || show_offline(&handle));
+            }
+            if let Some(dir) = blocker_dir(&app) {
                 let on = *app.state::<App>().blocker.lock().unwrap();
                 let (done, wait) = std::sync::mpsc::channel();
-                webview2::blocker(&view, &dir, on, move |_| done.send(()).unwrap_or(()));
-                let _ = wait.recv_timeout(Duration::from_secs(10)); // or the first page loads without it
+                switch_blocker(&view, &dir, on, move |_| done.send(()).unwrap_or(()));
+                let _ = wait.recv_timeout(Duration::from_secs(20)); // or the first page loads without it
             }
         }
         open_spotify(&app, SPOTIFY);

@@ -76,7 +76,11 @@
 - Spotify's security policy refuses Tauri's `ipc:` addresses. The page's `fetch` turns them down at once, so Tauri goes back to `postMessage`.
 - What a page may ask for is in `tauri/capabilities/`: Spotify's page gets `page`, the store gets `store`, the login page nothing.
 - Windows: uBlock Origin Lite is loaded as a real extension. While a Spicetify extension is on, Spotify's security policy is off (`Page.setBypassCSP`).
-- macOS: no blocker yet. The lists could be turned into WebKit's own content rules (`WKContentRuleList`). The security policy can't be switched off.
+- macOS: `scripts/webkit-rules.js` turns the lists into rules for WebKit's own filtering (`WKContentRuleList`). About 114,000; the limit is 150,000.
+  Reading them in takes a few seconds, once per version. WebKit can block but not replace, so the page puts the silence in place of audio ads
+  (`audioAds` in `tauri/src/page/spotify.js`). Checked with WebKitGTK, which has the same engine: `scripts/test-blocker.js`'s addresses all come out right.
+- macOS: the security policy can't be switched off.
+- To check the Mac code on Linux: `cargo check --target x86_64-apple-darwin`, with `CC_x86_64_apple_darwin` set to a script that only creates the output file.
 - WebKitGTK shows its own error page when a load fails, and the webview then gives the address that failed. Ask the page (`location`) instead.
 - It uses the Electron app's data folder, so themes and extensions carry over. It is called `spicytop-rust` until it replaces the Electron builds.
 - Don't put its installers in a release under names ending in `-win-x64.exe` and so on: the Electron app's updater would install them.

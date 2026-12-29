@@ -13,7 +13,7 @@ Installed copies have all of these texts in their `licenses` folder (menu → sp
 | Electron app only: [Electron](https://github.com/castlabs/electron-releases) (castlabs' version) with Chromium | MIT and others: `LICENSE.electron.txt` and `LICENSES.chromium.html` in the app's folder | The app itself |
 
 **uBlock Origin Lite** is not changed. `scripts/fetch-ublock.js` downloads the official release and copies files out of it as they are;
-`vendor/ublock/SOURCE.txt` says which version and where its source is. `blocker-rules.js`, which reads the filter lists in the Electron app, is spicytop's own code. The Rust app on Windows comes with the whole extension.
+`vendor/ublock/SOURCE.txt` says which version and where its source is. `blocker-rules.js`, which reads the filter lists in the Electron app, is spicytop's own code. The Rust app comes with the whole extension on Windows, and on macOS with the lists converted to WebKit's format by `scripts/webkit-rules.js`.
 
 **Not included, only downloaded while the app runs:** Widevine (from Google, under Google's terms), themes, snippets and extensions
 (from their authors) and lyrics (from [LRCLIB](https://lrclib.net)).

@@ -3071,7 +3071,11 @@ name = "spicytop-rust"
 version = "0.0.1"
 dependencies = [
  "base64 0.22.1",
+ "block2",
  "gethostname",
+ "objc2",
+ "objc2-foundation",
+ "objc2-web-kit",
  "regex",
  "serde_json",
  "tauri",

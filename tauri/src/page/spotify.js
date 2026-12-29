@@ -34,7 +34,7 @@ async function askApp(error, input, init) {
   const { protocol, hostname } = new URL(r.url)
   if (r.signal.aborted || protocol !== 'https:' || SPOTIFY.test(hostname)) throw error
   // A request that uBlock Origin Lite stopped looks the same from here, and has to stay stopped. That one also fails without CORS.
-  if (process.platform === 'win32') await direct.call(window, r.url, { mode: 'no-cors', method: 'HEAD', credentials: 'omit' }).catch(() => { throw error })
+  if (process.platform !== 'linux') await direct.call(window, r.url, { mode: 'no-cors', method: 'HEAD', credentials: 'omit' }).catch(() => { throw error })
   const sent = new Uint8Array(await r.arrayBuffer())
   let got
   try {
@@ -43,6 +43,23 @@ async function askApp(error, input, init) {
   const empty = [204, 205, 304].includes(got.status)
   const answer = new Response(empty ? null : Uint8Array.fromBase64(got.body), { status: got.status, headers: got.headers })
   return Object.defineProperty(answer, 'url', { value: got.url })
+}
+
+// ---------- audio ads, macOS ----------
+// uBlock Origin Lite's lists want a second of silence there, so that the player moves on. WebKit's filtering can only block.
+let ads = null
+const src = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'src')
+Object.defineProperty(HTMLMediaElement.prototype, 'src', { ...src, set(url) { src.set.call(this, ads?.from.some(a => a.test(url)) ? ads.silence : url) } })
+async function audioAds() {
+  const got = await ipcRenderer.invoke('audio-ads')
+  ads = got && {
+    from: got.ads.map(a => new RegExp(a, 'i')),
+    silence: ads?.silence || URL.createObjectURL(new Blob([Uint8Array.from(atob(got.silence), c => c.charCodeAt(0))], { type: 'video/mp4' }))
+  }
+}
+if (process.platform !== 'win32') {
+  audioAds()
+  ipcRenderer.on('css:changed', audioAds) // also sent when the blocker is switched
 }
 
 // ---------- themes ----------

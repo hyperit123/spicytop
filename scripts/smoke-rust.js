@@ -110,6 +110,12 @@ async function smoke() {
   check('Ctrl+Shift+L closes them', await until(() => main("!document.querySelector('.stl-view')"), 5000))
   await main("void document.querySelector('#smoke')?.remove()")
 
+  if (!isWindows && (!isLinux || process.env.AUDIO_ADS)) { // on Windows, the extension does this
+    const ad = `new Promise(r => { const a = new Audio(); a.onloadedmetadata = () => r('silence of ' + a.duration.toFixed(1) + ' s'); a.onerror = () => r('error'); a.src = 'https://adstudio-assets.scdn.co/smoke.mp3' })`
+    const got = await main(ad)
+    check('silence in place of an audio ad', /^silence of 1\.\d s$/.test(got), got)
+  }
+
   // the store
   await main(key('s'))
   check('Ctrl+Shift+S opens the store', await until(() => store('!!window.spictfy && document.querySelectorAll("#grid .card").length > 10'), 60000), await store('document.querySelector("#msg").textContent').catch(String))
@@ -141,9 +147,9 @@ async function smoke() {
     const got = await until(() => main('window.__smoke?.done && window.__smoke'), 60000)
     check('extension runs with the Spicetify API', got?.api === 'object', got || await main('({ boot: !!window.__spictfyBoot, ready: !!window.__spictfyPlatformReady })'))
     check('it can reach other sites', got?.other === '200 true', got?.other)
-    if (isWindows) {
+    if (!isLinux) {
       check('blocks ads and trackers', got?.tracker === 'stopped', got?.tracker)
-      check('harmless files in place of some', got?.standIn === 'yes', got?.standIn)
+      if (isWindows) check('harmless files in place of some', got?.standIn === 'yes', got?.standIn)
       await store('spictfy.setBlocker(false)')
       const tracker = "fetch('https://bat.bing.com/bat.js', { mode: 'no-cors' }).then(() => 'loaded', () => 'stopped')"
       check('the switch turns that off', await until(async () => (await main(tracker)) === 'loaded', 10000))

@@ -1,5 +1,6 @@
 target/
 gen/
 ublock/
+webkit/
 licenses-rust.txt
 permissions/

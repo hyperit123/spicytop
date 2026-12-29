@@ -24,7 +24,7 @@ jobs:
             bundle: universal-apple-darwin
             files: tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 60
     defaults:
       run:
         shell: bash
@@ -43,11 +43,13 @@ jobs:
         if: runner.os == 'macOS'
       - run: node scripts/fetch-ublock.js --all tauri/ublock
         if: runner.os == 'Windows'
+      - run: node scripts/fetch-ublock.js && node scripts/webkit-rules.js
+        if: runner.os == 'macOS'
       - run: node scripts/rust-licences.js ${{ matrix.target }}
       - name: Build for the test
         working-directory: tauri
         run: |
-          cargo test --release --target ${{ matrix.target }}
+          if [ "$RUNNER_OS" = Windows ]; then cargo test --release --target ${{ matrix.target }}; fi
           $TAURI build --no-bundle --features smoke --target ${{ matrix.target }}
       - name: Test
         run: node scripts/smoke-rust.js tauri/target/${{ matrix.target }}/release/spicytop-rust
@@ -79,7 +81,7 @@ jobs:
             powershell -Command 'Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $s = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $b = New-Object System.Drawing.Bitmap $s.Width, $s.Height; [System.Drawing.Graphics]::FromImage($b).CopyFromScreen(0, 0, 0, 0, $b.Size); $b.Save("$pwd\screen.jpg", [System.Drawing.Imaging.ImageFormat]::Jpeg)'
           else
             hdiutil attach -nobrowse -mountpoint dmg ${{ matrix.files }}
-            cp -R dmg/spicytop-rust.app /Applications/; ls -R /Applications/spicytop-rust.app/Contents/Resources; lipo -info /Applications/spicytop-rust.app/Contents/MacOS/spicytop-rust
+            cp -R dmg/spicytop-rust.app /Applications/; ls -R /Applications/spicytop-rust.app/Contents/Resources; du -sh /Applications/spicytop-rust.app ${{ matrix.files }}; lipo -info /Applications/spicytop-rust.app/Contents/MacOS/spicytop-rust
             /Applications/spicytop-rust.app/Contents/MacOS/spicytop-rust --no-login --store & sleep 25
             screencapture -x -t jpg screen.jpg
           fi

@@ -1,0 +1,10 @@
+{
+  "bundle": {
+    "resources": {
+      "webkit/rules.json": "webkit/rules.json",
+      "webkit/audio-ads.json": "webkit/audio-ads.json",
+      "webkit/LICENSE.txt": "licenses/ublock/LICENSE.txt",
+      "webkit/SOURCE.txt": "licenses/ublock/SOURCE.txt"
+    }
+  }
+}
