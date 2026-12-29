@@ -82,8 +82,8 @@ Playback uses Widevine through [castlabs Electron](https://github.com/castlabs/e
   - **Custom CSS** tab: write your own snippets, switch them on/off, edit, delete.
   - The active colour scheme also colours the parts a theme's own CSS misses (top bar, buttons, text, player bar), the store and the lyrics view.
   - Spicetify themes are written for the desktop app's class names. `spicetify-css.js` translates them to the web player's, using Spicetify's own list (`vendor/css-map.json`, refreshed once a day).
-  - Many themes also have a script (`theme.js`). It stays off until you press **Turn script on** next to the active theme: it's the author's code running in your Spotify session, so the same warning as for extensions applies. A few themes (SpoTUI, WMPotify, AmbientGlass, PioneerVFD) are hardly usable without it.
-  - A few old themes don't fit today's Spotify any more, with or without a script (e.g. Pocket).
+  - Many themes also have a script (`theme.js`). It stays off until you press **Turn script on** next to the active theme: it's the author's code running in your Spotify session, so the same warning as for extensions applies. A few themes (SpoTUI, AmbientGlass, PioneerVFD, Appletify) are hardly usable without it.
+  - A few themes don't fit the web player, with or without a script (WMPotify, Pocket).
   - Theme/extension lists come from GitHub's search API, unauthenticated: ~10 searches/min.
 - **Extensions** tab (experimental): Spicetify extensions such as Spicy Lyrics. They are other people's code running inside your Spotify session, so only install ones you trust.
   - Needs Spicetify's wrapper (`vendor/`, LGPL-2.1) plus `ext/bootstrap.js`, which finds the web player's internals at runtime instead of patching Spotify's code like the desktop CLI does. Some of the `Spicetify` API is missing on the web player, so not every extension will work.

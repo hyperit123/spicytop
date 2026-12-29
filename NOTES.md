@@ -100,7 +100,7 @@
 - Theme scripts are opt-in (`setThemeScripts`) and run through `ext-host.js`. There `document.querySelector` etc. understand the readable names too.
 - `themes/example.css` used to force a dark green background over every theme on each new install. It only has comments now, and `loadThemes` skips the old one.
 - `SPICYTOP_THEMES=1 npm run smoke` tries the most popular themes and all snippets; so does the Build workflow with `themes` ticked.
-- Broken without their script: SpoTUI, WMPotify, AmbientGlass, PioneerVFD, Appletify. Broken either way: Pocket. Script has a syntax error: ktnaOS.
+- Broken without their script: SpoTUI, AmbientGlass, PioneerVFD, Appletify. Broken either way: Pocket (old layout), WMPotify (no top bar). Script has a syntax error: ktnaOS.
 - Chromium keeps painting the last theme's shadows on the player buttons, so `applyCss` redraws the player bar.
 
 ## Theme consistency
