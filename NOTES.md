@@ -37,7 +37,8 @@
   AppImage is replaced in place; .deb through `pkexec apt-get`.
 - `restart.js` replaces `app.relaunch()`: on Linux the copy that one starts has "no new privileges", so `pkexec` and mounting an AppImage fail in it.
   It also closes inherited files, or the new copy holds on to the old one's open ports.
-- The Windows installer takes 10-30 s, mostly because it starts PowerShell a few times. It shows its progress window.
+- The Windows installer takes 10-30 s (about a minute on GitHub's ARM machine), mostly because it starts PowerShell a few times. It shows its progress window.
+  With the extra `PSModulePath` folders of GitHub's machines it took 8 minutes on ARM, so `update-test.js` starts the app with the normal ones.
 - `original-fs`, because Electron's `fs` treats the `app.asar` in the new version as a folder.
 - Tested for real: a build calling itself 0.0.1 updated to the public 0.0.2 on macOS, Linux and Windows, and kept its cookies (macOS). Offline, rate limit, wrong or changed file,
   lost connection and a write-protected folder all leave the old version running (macOS).

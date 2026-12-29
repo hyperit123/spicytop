@@ -54,11 +54,19 @@ const useToken = () => process.env.GH_TOKEN && inMain(`const { net } = load('ele
   net.withToken = true
   net.fetch = (url, o = {}) => real(url, String(url).startsWith('https://api.github.com/') ? { ...o, headers: { ...o.headers, Authorization: 'Bearer ${process.env.GH_TOKEN}' } } : o)`)
 
+// The Windows installer uses PowerShell, which looks through every module folder it knows. GitHub's machines add huge ones
+// that turn seconds into minutes, so start the app with the folders a normal PC has.
+const env = { ...process.env }
+if (isWindows) {
+  for (const k of Object.keys(env)) if (k.toLowerCase() === 'psmodulepath') { console.log('     PSModulePath was', env[k]); delete env[k] }
+  env.PSModulePath = `${env.ProgramFiles}\\WindowsPowerShell\\Modules;${env.SystemRoot || env.SYSTEMROOT}\\system32\\WindowsPowerShell\\v1.0\\Modules`
+}
+
 async function main() {
   let log = ''
   let now
   const app = spawn(exe, [`--user-data-dir=${profile}`, `--remote-debugging-port=${PAGES}`, `--inspect=${MAIN}`, '--store',
-    ...(process.platform === 'darwin' ? ['--use-mock-keychain'] : [])])
+    ...(process.platform === 'darwin' ? ['--use-mock-keychain'] : [])], { env })
   for (const s of [app.stdout, app.stderr]) s.on('data', d => { log += d })
   try {
     // Nothing is clicked up to here: it has to find and download the new version by itself. Linux restarts once for Widevine.
@@ -85,9 +93,7 @@ async function main() {
     now = await until('the new version starts', async () => {
       const v = isWindows ? windowsApp() : await running()
       return v && v.pid !== old.pid && v
-      // The installer runs PowerShell (x86) a few times. Its first start on a fresh Windows ARM machine takes 1.5 minutes,
-      // so be patient and don't compete with it.
-    }, isWindows ? 480000 : 120000, isWindows ? 5000 : 300)
+    }, isWindows ? 480000 : 120000, isWindows ? 5000 : 300) // the installer is slow on ARM; don't compete with it
     console.log(`${now.version === view.latest ? 'ok  ' : 'FAIL'} ${now.version} started ${Math.round((Date.now() - clicked) / 1000)} s after the click`)
     if (now.version !== view.latest) process.exitCode = 1
     if (!isWindows) {
