@@ -9,6 +9,7 @@ const extHost = require('./ext-host')
 const lyrics = require('./lyrics')
 const playback = require('./playback')
 const spicetifyCss = require('./spicetify-css')
+const updater = require('./updater')
 
 const SPOTIFY = 'https://open.spotify.com'
 const isMac = process.platform === 'darwin'
@@ -116,6 +117,7 @@ function createWindow() {
     cssKeys = [] // a fresh page has none of the old injections
     applyCss()
     if (!win.webContents.getURL().startsWith(SPOTIFY + '/')) return // not on status.html or the login page
+    sendUpdateDot()
     extHost.onPageLoad(win.webContents).catch(e => console.error('[spictfy] extensions:', e.message))
   })
   win.webContents.on('did-fail-load', (e, code, description, url, isMainFrame) => {
@@ -139,6 +141,30 @@ const loadSpotify = win => win.loadURL(SPOTIFY).catch(() => {})
 
 const toggleLyrics = () => { if (mainWin) mainWin.webContents.send('lyrics:toggle') }
 
+function updateItem() {
+  const { status, latest } = updater.view()
+  if (status === 'ready') return { label: `Restart to update to ${latest}`, click: () => updater.install(mainWin) }
+  const label = { checking: 'Checking for updates…', downloading: 'Downloading the update…', installing: 'Installing the update…' }[status]
+  // the store shows what comes out of it
+  return label ? { label, enabled: false } : { label: 'Check for updates', click: () => { updater.check(true); storeView.open() } }
+}
+
+// Progress goes to the store; the menu and the dot on the store button only change with the status
+let updateStatus = ''
+function showUpdate() {
+  const u = updater.view()
+  storeView.send('app:update', u)
+  if (u.status === updateStatus) return
+  updateStatus = u.status
+  buildMenu()
+  sendUpdateDot()
+}
+function sendUpdateDot() {
+  if (!mainWin || mainWin.isDestroyed()) return
+  const { status, latest } = updater.view()
+  mainWin.webContents.send('update:dot', ['available', 'ready'].includes(status) ? latest : null)
+}
+
 function buildMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     {
@@ -148,6 +174,7 @@ function buildMenu() {
         { label: 'Synced lyrics', accelerator: 'CmdOrCtrl+Shift+L', click: toggleLyrics },
         { label: 'Open themes folder', click: () => shell.openPath(themeDir()) },
         { type: 'separator' },
+        updateItem(),
         { label: 'Troubleshooting info…', click: () => mainWin && playback.showReport(mainWin) },
         { type: 'separator' },
         { role: 'quit' }
@@ -186,6 +213,7 @@ app.whenReady().then(async () => {
       if (kind !== 'css') await extHost.onChange(mainWin.webContents)
     }
   })
+  updater.onChange(showUpdate)
   buildMenu()
   matchTitleBar()
   const win = createWindow()
@@ -193,6 +221,7 @@ app.whenReady().then(async () => {
   if (!(await playback.prepare(win)) || win.isDestroyed()) return
   loadSpotify(win)
   playback.checkSignature(win)
+  updater.start()
   if (process.argv.includes('--store')) storeView.open() // npm start -- --store
 })
 

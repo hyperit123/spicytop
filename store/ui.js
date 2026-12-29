@@ -238,6 +238,37 @@ function render() {
   more.textContent = loaded[tab] ? 'Load more' : `Load ${tab}`
 }
 
+// The strip at the top: what the updater is doing. Quiet about background checks that found nothing or failed.
+function renderUpdate(u) {
+  const busy = ['checking', 'downloading', 'installing'].includes(u.status)
+  $('#version').textContent = `spicytop ${u.version}`
+  $('#updates').disabled = busy
+  $('#auto-update').checked = u.automatic
+  $('#auto-update').parentElement.hidden = ['source', 'other'].includes(u.kind) // these can't update themselves
+
+  const button = (label, fn, primary) => el('button', { class: primary ? 'btn primary' : 'btn', onclick: () => fn() }, label)
+  const page = primary => button('Open the download page', api.openReleases, primary)
+  const ready = {
+    mac: ' macOS may then ask for access to "spicytop Safe Storage": choose Always Allow to stay logged in to Spotify.',
+    deb: ' Your system will ask for your password.'
+  }[u.kind] || ''
+  const show = {
+    checking: () => u.asked && ['Checking for updates…'],
+    up_to_date: () => u.asked && [`You have the newest version (${u.version}).`],
+    available: () => u.kind === 'source' ? [`spicytop ${u.latest} is out. This copy runs from its source folder, so update it with "git pull".`, page()]
+      : u.kind === 'other' ? [`spicytop ${u.latest} is out.`, page(true)]
+      : [`spicytop ${u.latest} is out.`, button('Download and restart', api.installUpdate, true), page()],
+    downloading: () => [`Downloading spicytop ${u.latest}: ${Math.floor(u.progress * 100)}%`, el('progress', { max: 1, value: u.progress })],
+    ready: () => [`spicytop ${u.latest} is ready. Restarting stops the music.${ready}`, button('Restart to update', api.installUpdate, true)],
+    installing: () => [`Installing spicytop ${u.latest}…`],
+    error: () => u.asked && [u.latest ? `Couldn't update to spicytop ${u.latest}: ${u.error}` : `Couldn't check for updates: ${u.error}`, button('Try again', api.checkUpdates), page()]
+  }[u.status]?.()
+  const box = $('#update')
+  box.hidden = !show
+  box.className = u.status === 'error' ? 'bad' : ''
+  if (show) box.replaceChildren(el('span', {}, show[0]), ...show.slice(1))
+}
+
 for (const b of document.querySelectorAll('nav button')) {
   b.addEventListener('click', () => {
     tab = b.dataset.tab
@@ -251,6 +282,9 @@ $('#q').addEventListener('input', render)
 $('#more').addEventListener('click', loadMore)
 $('#close').addEventListener('click', () => api.close())
 $('#c-save').addEventListener('click', saveCustom)
+$('#updates').addEventListener('click', () => { api.checkUpdates(); scrollTo(0, 0) }) // the answer shows at the top
+$('#auto-update').addEventListener('change', e => api.setAutoUpdate(e.target.checked))
+api.onUpdate(renderUpdate)
 $('#c-cancel').addEventListener('click', resetForm)
 $('#c-code').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); saveCustom() } })
 
@@ -263,7 +297,10 @@ document.addEventListener('keydown', e => {
 })
 
 ;(async () => {
-  try { st = await call(api.state()) } catch (e) { msg(e.message) }
+  try {
+    st = await call(api.state())
+    renderUpdate(await call(api.updateState()))
+  } catch (e) { msg(e.message) }
   render()
   loadMore()
 })()

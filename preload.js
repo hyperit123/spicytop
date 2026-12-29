@@ -20,5 +20,11 @@ contextBridge.exposeInMainWorld('spictfy', {
   removeExtension: call('store:removeExtension'),
   setExtension: call('store:setExtension'),
   openRepo: call('store:openRepo'),
-  close: call('store:close')
+  close: call('store:close'),
+  updateState: call('app:updateState'),
+  checkUpdates: call('app:checkUpdates'),
+  installUpdate: call('app:installUpdate'),
+  setAutoUpdate: call('app:setAutoUpdate'),
+  openReleases: call('app:openReleases'),
+  onUpdate: fn => ipcRenderer.on('app:update', (e, state) => fn(state))
 })

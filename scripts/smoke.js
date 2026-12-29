@@ -10,6 +10,7 @@ const isMac = process.platform === 'darwin'
 const isLinux = process.platform === 'linux'
 const exe = process.argv[2] ? path.resolve(process.argv[2]) : require('electron')
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'spicytop-smoke-'))
+fs.writeFileSync(path.join(profile, 'updates.json'), '{"automatic":false}') // no 120 MB download in the middle of the test
 const args = [
   ...(process.argv[2] ? [] : [path.join(__dirname, '..')]),
   `--user-data-dir=${profile}`, '--remote-debugging-port=0', '--inspect=0',

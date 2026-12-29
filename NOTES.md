@@ -26,6 +26,21 @@
 - Tested on macOS: source, `dist/spicytop.app`, and the Windows/Linux code paths with `process.platform` faked.
 - Tested on real Windows, Linux and macOS machines by `.github/workflows/`: `build.yml` (own builds) and `test-release.yml` (the published files).
 
+## Updates (`updater.js`, 2026-12-29)
+- Same flow as DashHub: background check and download, then "Restart to update". DashHub uses Tauri's updater; the Electron counterpart
+  (electron-updater) needs a paid Apple certificate on macOS, hence our own.
+- It reads the GitHub releases API, because `/releases/latest` leaves out prereleases. Only the numbers in the tag count, so **every release needs a
+  higher number**: `v0.0.3-beta` → `v0.0.3` is not an update.
+- It picks the file by the end of its name. Renaming the installers (`artifactName`) cuts off every installed copy. A release without a file for a system is skipped there.
+- The file must match the SHA-256 that GitHub lists. That catches damaged downloads, not someone who controls the GitHub account; DashHub signs its updates with a separate key for that.
+- Per system: NSIS `--updated /S --force-run`; macOS swaps the .app (the old one stays as `.spicytop-old.app` until the new one has run for 15 s);
+  AppImage is replaced in place; .deb through `pkexec apt-get`.
+- `original-fs`, because Electron's `fs` treats the `app.asar` in the new version as a folder.
+- Tested for real on macOS (arm64): a build calling itself 0.0.1 updated to the public 0.0.2 and kept its cookies. Offline, rate limit, wrong or changed file,
+  lost connection and a write-protected folder all leave the old version running. Windows and Linux: only with stand-in installers so far.
+- `scripts/update-test.js <app>` lets an installed copy with a lower version number update to the newest release. `test-update.yml` does that on
+  Windows, macOS and Linux (x64 and ARM, .deb and AppImage) with a build that calls itself 0.0.1, by hand or after each release.
+
 ## Open bugs
 
 ### Audio cuts out / songs skip: CAUSE FOUND (2026-12-23, macOS)

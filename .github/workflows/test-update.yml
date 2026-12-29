@@ -1,0 +1,88 @@
+# Builds installers that call themselves 0.0.1, installs them on real machines and lets them update to the newest release
+# (scripts/update-test.js), then checks the updated app like any other build. Runs by itself when a release is published.
+name: Test update
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npx electron-builder --win --mac --linux -c.extraMetadata.version=0.0.1
+        env: { SPICYTOP_UNSIGNED: '1' } # never published, and the update replaces it with a signed one
+      - uses: actions/upload-artifact@v4
+        with: { name: Windows, path: release/*.exe, compression-level: 0, retention-days: 1 }
+      - uses: actions/upload-artifact@v4
+        with: { name: macOS, path: release/*.dmg, compression-level: 0, retention-days: 1 }
+      - uses: actions/upload-artifact@v4
+        with: { name: Linux, path: "release/*.deb\nrelease/*.AppImage", compression-level: 0, retention-days: 1 }
+
+  update:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, file: win-x64.exe }
+          - { os: windows-11-arm, file: win-arm64.exe }
+          - { os: macos-latest, file: mac-arm64.dmg }
+          - { os: macos-15-intel, file: mac-x64.dmg }
+          - { os: ubuntu-latest, file: linux-amd64.deb }
+          - { os: ubuntu-24.04-arm, file: linux-arm64.deb }
+          - { os: ubuntu-latest, file: linux-x86_64.AppImage }
+          - { os: ubuntu-24.04-arm, file: linux-arm64.AppImage }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@v4
+        with: { name: "${{ runner.os }}", path: dl }
+      - name: Install (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Start-Process (Get-ChildItem dl\*-${{ matrix.file }}).FullName -ArgumentList '/S' -Wait
+          "APP=$env:LOCALAPPDATA\Programs\spicytop\spicytop.exe" >> $env:GITHUB_ENV
+      - name: Install (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          hdiutil attach dl/*-${{ matrix.file }} -nobrowse -mountpoint /tmp/spicytop-dmg
+          cp -R /tmp/spicytop-dmg/spicytop.app /Applications/
+          hdiutil detach /tmp/spicytop-dmg
+          echo "APP=/Applications/spicytop.app/Contents/MacOS/spicytop" >> "$GITHUB_ENV"
+      - name: Install (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y xvfb
+          # nobody is here to type a password, so sudo stands in for the pkexec dialog
+          mkdir -p "$RUNNER_TEMP/bin" "$HOME/Apps"
+          printf '#!/bin/sh\nexec sudo "$@"\n' > "$RUNNER_TEMP/bin/pkexec" && chmod +x "$RUNNER_TEMP/bin/pkexec"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          case '${{ matrix.file }}' in
+            *.deb) sudo apt-get install -y ./dl/*-${{ matrix.file }}; echo "APP=/opt/spicytop/spicytop" >> "$GITHUB_ENV" ;;
+            *) cp dl/*-${{ matrix.file }} "$HOME/Apps/My spicytop.AppImage"; chmod +x "$HOME/Apps/My spicytop.AppImage"
+               echo "APP=$HOME/Apps/My spicytop.AppImage" >> "$GITHUB_ENV" ;;
+          esac
+      - name: Update it
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a node scripts/update-test.js "$APP"
+          else node scripts/update-test.js "$APP"; fi
+      - name: Check the updated app
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a node scripts/smoke.js "$APP"
+          else node scripts/smoke.js "$APP"; fi

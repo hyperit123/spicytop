@@ -49,4 +49,12 @@ button.btn.primary:hover { background: var(--accentHover); }
 button.btn.danger { background: color-mix(in srgb, #e5484d 22%, var(--main)); color: color-mix(in srgb, #e5484d 45%, var(--text)); }
 button.btn:disabled { opacity: .5; cursor: default; }
 .more { text-align: center; padding: 0 20px 20px; }
+#update { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 20px; background: color-mix(in srgb, var(--accent) 14%, var(--main)); border-bottom: 1px solid var(--border); }
+#update[hidden], footer label[hidden] { display: none; }
+#update.bad { background: color-mix(in srgb, #e5484d 14%, var(--main)); }
+#update span { flex: 0 1 auto; }
+#update progress { width: 180px; accent-color: var(--accent); }
+footer p { margin: 0 0 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; color: var(--subtext); }
+footer label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+footer input { accent-color: var(--accent); }
 footer { padding: 16px 20px 24px; color: var(--muted); font-size: 12px; border-top: 1px solid var(--border); }

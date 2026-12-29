@@ -63,6 +63,26 @@ function icon(template, size) {
   return svg
 }
 
+// A dot on the store button while a new version waits there (main.js sends its number, or null)
+let update = null
+function markUpdate(btn) {
+  const label = update ? `spicytop store: version ${update} is out` : 'spicytop store'
+  btn.setAttribute('aria-label', label)
+  btn.title = `${label} (${process.platform === 'darwin' ? '⇧⌘S' : 'Ctrl+Shift+S'})`
+  btn.querySelector('[data-spicytop-dot]')?.remove()
+  if (!update) return
+  const dot = document.createElement('span')
+  dot.dataset.spicytopDot = ''
+  dot.style.cssText = 'position:absolute;top:2px;right:2px;width:10px;height:10px;border-radius:50%;background:#1ed760;border:2px solid var(--background-base,#121212);box-sizing:content-box;pointer-events:none'
+  btn.style.position = 'relative'
+  btn.append(dot)
+}
+ipcRenderer.on('update:dot', (e, version) => {
+  update = version
+  const btn = document.querySelector('[data-spictfy-store]')
+  if (btn) markUpdate(btn)
+})
+
 function ensureButton() {
   const avatar = document.querySelector('[data-testid="user-widget-link"]')
   const bar = avatar && avatar.parentElement
@@ -89,8 +109,7 @@ function ensureButton() {
     btn.append(icon(null, 16))
   }
   btn.dataset.spictfyStore = ''
-  btn.setAttribute('aria-label', 'spicytop store')
-  btn.title = `spicytop store (${process.platform === 'darwin' ? '⇧⌘S' : 'Ctrl+Shift+S'})`
+  markUpdate(btn)
   btn.addEventListener('click', e => {
     e.preventDefault()
     e.stopPropagation()

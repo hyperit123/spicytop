@@ -3,6 +3,7 @@
 const { WebContentsView, ipcMain, shell } = require('electron')
 const path = require('path')
 const store = require('./store')
+const updater = require('./updater')
 
 let getHost = () => null // () => the Spotify BrowserWindow
 let view = null
@@ -106,6 +107,7 @@ function close() {
 }
 
 const toggle = () => (shown ? close() : open())
+const send = (...args) => { if (view && !view.webContents.isDestroyed()) view.webContents.send(...args) }
 
 // onChange runs after every change so the Spotify page can re-apply CSS live
 function register({ host, onChange }) {
@@ -143,6 +145,11 @@ function register({ host, onChange }) {
   handle('store:setExtension', (id, on) => store.setExtension(String(id), !!on), 'ext')
   handle('store:openRepo', id => shell.openExternal(store.repoUrl(id)))
   handle('store:close', () => close())
+  handle('app:updateState', () => updater.view())
+  handle('app:checkUpdates', () => { updater.check(true) }) // the answers come as app:update
+  handle('app:installUpdate', () => { updater.install(getHost()) })
+  handle('app:setAutoUpdate', on => updater.setAutomatic(!!on))
+  handle('app:openReleases', () => updater.openPage())
 
   // The button spictfy puts in Spotify's top bar (spotify-preload.js)
   ipcMain.on('store:toggle', e => {
@@ -155,4 +162,4 @@ function register({ host, onChange }) {
   })
 }
 
-module.exports = { register, open, close, toggle }
+module.exports = { register, open, close, toggle, send }

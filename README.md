@@ -15,6 +15,11 @@ Download from [Releases](https://github.com/hyperit123/spicytop/releases). This 
 | Other Linux | `spicytop-…-linux-x86_64.AppImage` (or `-arm64`) | `chmod +x` it first |
 
 - Those warnings are there because the app has no paid Microsoft/Apple certificate. That is separate from the playback signature below.
+- **Updates:** from the version after 0.0.2 on, spicytop checks these releases itself, shortly after it starts and then every 6 hours, and downloads
+  a new one in the background. A green dot on the store button means it's ready: open the store and press **Restart to update**. Nothing is installed without that click.
+  - The bottom of the store has **Check for updates** (also in the spicytop menu) and a switch for the automatic part.
+  - Your login, themes and settings stay. macOS may ask for access to "spicytop Safe Storage" afterwards: choose **Always Allow**. The `.deb` asks for your password.
+  - A copy that runs from source only tells you about a new version; `git pull` updates it.
 - Building them yourself: `npm run dist:all` on a Mac makes all of these in `release/`. `npm run dist` builds for the computer you're on; `dist:win`, `dist:mac` and `dist:linux` pick one system. macOS installers can only be built on a Mac.
 - The first start downloads Widevine from Google (a few seconds). Linux restarts the app once after that.
 - **Something not working?** Menu → spicytop → **Troubleshooting info…** shows whether Widevine and the playback signature are in order.
