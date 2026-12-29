@@ -1,3 +1,4 @@
+// (also after the change to uBlock's own setting)
 // Temporary: what hangs when uBlock Origin Lite is switched off on Windows?
 // node debug-blocker.js <app> <port|-> <open|closed> <ext|noext> <seconds to wait before each flip…>
 const { spawn, execFileSync } = require('child_process'); const fs = require('fs'), os = require('os'), path = require('path')

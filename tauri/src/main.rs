@@ -198,8 +198,16 @@ fn apply_blocker(app: &AppHandle) -> Res<()> {
     let level = if on { 2 } else { 0 }; // "optimal", its default, or "no filtering"
     let (done, wait) = std::sync::mpsc::channel();
     let url = WebviewUrl::External(format!("chrome-extension://{}/web_accessible_resources/noop.html", id.as_deref().unwrap_or_default()).parse()?);
+    // uBlock's rule for "no filtering" only counts for pages opened after it. The extra rule lets everything through at once, until the app closes.
+    let extra = if on { json!([]) } else { json!([{ "id": 1000000000, "priority": 1000000000, "action": { "type": "allow" }, "condition": {} }]) };
     let ask = format!(
-        "addEventListener('load', () => chrome.runtime.sendMessage({{ what: 'setDefaultFilteringMode', level: {level} }}).then(l => {{ document.title = 'level ' + l }}, e => {{ document.title = 'level: ' + e }}))"
+        "addEventListener('load', async () => {{
+            try {{
+                const level = await chrome.runtime.sendMessage({{ what: 'setDefaultFilteringMode', level: {level} }})
+                await chrome.declarativeNetRequest.updateSessionRules({{ removeRuleIds: [1000000000], addRules: {extra} }})
+                document.title = 'level ' + level
+            }} catch (e) {{ document.title = 'level: ' + e }}
+        }})"
     );
     let page = tauri::webview::WebviewBuilder::new("ublock", url).initialization_script(ask).browser_extensions_enabled(true).on_document_title_changed(move |_, title| {
         if title.starts_with("level") {
@@ -211,8 +219,9 @@ fn apply_blocker(app: &AppHandle) -> Res<()> {
     let page = window.add_child(page, tauri::PhysicalPosition::new(-9, -9), tauri::PhysicalSize::new(1u32, 1u32))?;
     let answer = page.hide().map_err(|e| e.to_string()).and_then(|_| wait.recv_timeout(Duration::from_secs(15)).map_err(|e| e.to_string()));
     page.close()?;
-    if answer? != format!("level {level}") {
-        return Err("uBlock Origin Lite didn't answer".into());
+    let answer = answer?;
+    if answer != format!("level {level}") {
+        return Err(format!("uBlock Origin Lite: {answer}").into());
     }
     fs::create_dir_all(&state.user_data)?;
     Ok(fs::write(file, applied)?)
