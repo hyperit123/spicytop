@@ -120,15 +120,27 @@ function ensureButton() {
   else bar.insertBefore(btn, avatar)
 }
 
-// Going Home or to search while the store is open closes the store. Other navigation closes it from the main
-// process (did-navigate-in-page), but clicking Home while already on Home doesn't navigate.
+// Going Home, to search or to the page that's already open doesn't always navigate, but should still bring that page to
+// the front. Real navigation closes the store from the main process (did-navigate-in-page) and the lyrics below.
+function showPage() {
+  ipcRenderer.send('store:closeFromPage')
+  closeLyrics()
+}
+function opensCurrentPage(t) {
+  const link = t.closest('a[href]')
+  if (link) return link.origin === location.origin && link.pathname === location.pathname
+  // Library rows aren't links; their label holds the id: "listrow-title-spotify:playlist:<id>". Their play button is a <button>.
+  const row = !t.closest('button') && t.closest('[aria-labelledby^="listrow-title-spotify:"]')
+  const id = row && row.getAttribute('aria-labelledby').split(' ')[0].split(':').pop()
+  return !!id && location.pathname.split('/').includes(id) // Liked Songs: ":collection" is /collection/tracks
+}
 document.addEventListener('click', e => {
   const t = e.target instanceof Element ? e.target : null
-  if (t && t.closest('[data-testid="home-button"], #global-nav-bar a[href="/"], [data-testid="search-input"], #global-nav-bar form'))
-    ipcRenderer.send('store:closeFromPage')
+  if (!t) return
+  if (t.closest('[data-testid="home-button"], #global-nav-bar a[href="/"], [data-testid="search-input"], #global-nav-bar form') || opensCurrentPage(t)) showPage()
 }, true)
 document.addEventListener('focusin', e => {
-  if (e.target instanceof Element && e.target.closest('#global-nav-bar input')) ipcRenderer.send('store:closeFromPage')
+  if (e.target instanceof Element && e.target.closest('#global-nav-bar input')) showPage()
 }, true)
 
 // Spotify re-renders its UI constantly; put the button back whenever it goes missing
@@ -296,6 +308,7 @@ function poll() {
 function openLyrics() {
   if (LY.open) return
   LY.open = true
+  LY.path = location.pathname
   ipcRenderer.send('store:closeFromPage') // the lyrics take over the centre area from the store
   const v = LY.view = el('div', 'stl-view')
   const bg = el('div', 'stl-bg')
@@ -336,6 +349,9 @@ function closeLyrics() {
 }
 
 const toggleLyrics = () => (LY.open ? closeLyrics() : openLyrics())
+
+// Opening any other page (Home, a playlist, the artist in the player bar, …) takes over from the lyrics
+window.navigation?.addEventListener('currententrychange', () => { if (LY.open && location.pathname !== LY.path) closeLyrics() })
 
 // Two notes, stroked like Spotify's icons (16px grid)
 function lyricsIcon(template) {
