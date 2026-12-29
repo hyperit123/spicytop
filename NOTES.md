@@ -87,10 +87,23 @@
   after it, so an extra rule lets everything through until the app closes.
 - To check the Mac code on Linux: `cargo check --target x86_64-apple-darwin`, with `CC_x86_64_apple_darwin` set to a script that only creates the output file.
 - WebKitGTK shows its own error page when a load fails, and the webview then gives the address that failed. Ask the page (`location`) instead.
-- It uses the Electron app's data folder, so themes and extensions carry over. It is called `spicytop-rust` until it replaces the Electron builds.
-- Don't put its installers in a release under names ending in `-win-x64.exe` and so on: the Electron app's updater would install them.
+- It uses the Electron app's data folder, so themes and extensions carry over.
 - On a Mac, Tauri's icon list only takes sizes that exist in an `.icns`: no 1024 px PNG at normal scale.
 - Not tested: a real login and a real song.
+
+## From Electron to Rust on Windows and macOS (0.0.5)
+- The Rust app's files have the names that the old updater looks for, so 0.0.4 installs it like any update. Keep those names (`tauri.yml`), and `spicytop.app` as the name inside the `.dmg`.
+- macOS: the old updater swaps the app itself, nothing special needed. Both Mac files are the same universal app.
+- Windows: the old updater starts the installer with `--updated`, which Tauri's installer doesn't know. `tauri/replace-electron.nsh` starts it again with `/P /R` (only a
+  progress window, then start the app), and runs the old uninstaller first. That one waits for the old app to close, and keeps `%APPDATA%\spicytop`.
+- The new app removes what Chromium kept in that folder (its cache and Widevine), 15 seconds after a start.
+- `tauri/src/updates.rs` is `updater.js` in Rust. On Windows it starts its own installer with `/P /R /UPDATE`.
+- Testing an update before it's published: `scripts/fake-github.js` makes a test machine believe it's GitHub. `tauri.yml` updates a real 0.0.4 and an older
+  Rust build with it on every kind of machine; `build.yml` does that for Linux.
+- Releases: push a tag, `release.yml` builds, tests and makes a draft. Linux needs no EVS signature, so nothing needs a Mac or a castlabs account any more.
+
+## How heavy is it? (measured on GitHub's machines, web player without an account)
+MEASURED
 
 ## Open bugs
 

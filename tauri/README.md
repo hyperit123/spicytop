@@ -1,17 +1,11 @@
 # spicytop in Rust
 
-The same spicytop, but in the browser engine that Windows and macOS already have (WebView2 and WKWebView) instead of a Chromium of its own.
-That makes it a lot smaller, and it needs no playback signature: Windows' engine already has one. It installs next to the Electron app as **spicytop-rust**.
+spicytop for Windows and macOS, in the browser engine that these systems already have (WebView2 and WKWebView) instead of a Chromium of its own.
+That makes the download about twenty times smaller, and it needs no playback signature: the systems' engines have one.
+Not for Linux: the engine there (WebKitGTK) has no DRM, so Linux has the Electron app in the main folder.
 
-**Test version.** Not for Linux: the system engine there (WebKitGTK) has no DRM, so Linux stays on Electron.
-
-## Try it
-
-1. [Actions → Rust app](https://github.com/hyperit123/spicytop/actions/workflows/tauri.yml) → the newest run → Artifacts (you have to be signed in to GitHub). Unpack the zip.
-   - Windows 10/11: run the installer. SmartScreen may warn: **More info → Run anyway**.
-   - macOS: open the `.dmg` and drag the app to Applications. The first start needs System Settings → Privacy & Security → **Open Anyway**.
-2. Log in and play a song. Menu → **Test playback** adds a panel that says whether the DRM really works; choose it again to remove it.
-   On Windows, Alt opens the menu.
+To see whether the DRM works on your computer: menu → **Test playback** adds a panel that says so while a song plays; choose it again to remove it.
+On Windows, Alt opens the menu.
 
 ## What's in it
 
@@ -20,14 +14,14 @@ That makes it a lot smaller, and it needs no playback signature: Windows' engine
 | Login page first, device name, themes folder, store (themes, snippets, custom CSS), synced lyrics, shortcuts | yes | yes |
 | Ads and trackers | yes, with uBlock Origin Lite itself | yes, with uBlock Origin Lite's lists in the system's own filtering |
 | Extensions and theme scripts | yes | only ones that don't load code from elsewhere: Spotify's security policy can't be switched off there |
-| Updates | tells you about a new version, doesn't install it | same |
+| Updates | downloads them, installs when you click | same |
 
-Themes, snippets, extensions and settings are shared with the Electron app, if that's installed too. The Spotify login isn't.
+It uses the same folder as the Electron app before it, so themes, snippets, extensions and settings carry over. The Spotify login doesn't.
 
 ## How it's made
 
 - `src/main.rs`: window, menu, login, store view. `store.rs`, `lyrics.rs` and `updates.rs` are ports of the `.js` files with those names, `net.rs` does the
-  downloads, `webview2.rs` is for Windows only and `webkit.rs` for macOS only.
+  downloads, `webview2.rs` is for Windows only and `webkit.rs` for macOS only. `replace-electron.nsh` lets the Windows installer replace the Electron version.
 - The code for Spotify's page and the store is the Electron app's, unchanged. `src/page/electron.js` stands in for `require('electron')` there, and
   `src/page/spotify.js` does what Electron's main process did from the outside.
 - `capabilities/`: Spotify's page can only ask for a few harmless things, other pages for nothing.

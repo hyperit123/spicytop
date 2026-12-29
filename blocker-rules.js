@@ -29,13 +29,16 @@ function toRegex(filter) {
 const PAGES = ['open.spotify.com', 'accounts.spotify.com', 'www.spotify.com']
 const FILE = 'spotify.txt'
 
-// While installing (scripts/fetch-ublock.js): the rules that can apply to those pages, as one text. Loading the lists themselves took
-// 100 MB of memory for a moment and 20 MB for good. One line per rule: " a.com b.com " (the domains it's for, or nothing), a tab, and its JSON.
+// While installing (scripts/fetch-ublock.js): the rules that can apply to those pages, in one file that's quick to load and search.
+// Its first line has the rules that could match any address, and the ones that go for a whole domain. Then comes a line per domain, sorted:
+// "ads.com", the numbers of its rules from that first line, and rules of its own as JSON, with tabs between them.
 function pick(dir) {
   const hosts = new Set(PAGES.flatMap(parents))
   const ours = l => l && l.filter(d => hosts.has(d))
-  const lines = []
-  const plain = new Map() // rules without any condition except the domain, by what they do: one line together
+  const head = { any: [], whole: [] }
+  const byDomain = new Map()
+  const add = (domain, rule) => { const l = byDomain.get(domain); if (l) l.add(rule); else byDomain.set(domain, new Set([rule])) }
+  const numbers = new Map() // JSON of a rule for whole domains -> its number
   for (const list of LISTS) {
     for (const kind of ['main', 'regex']) {
       const file = path.join(dir, 'rulesets', kind, `${list}.json`)
@@ -52,47 +55,63 @@ function pick(dir) {
           methods: c.requestMethods, party: c.domainType, filter: c.urlFilter, regex: c.regexFilter, exact: c.isUrlFilterCaseSensitive || undefined
         }
         const host = /^\|\|([a-z0-9-]+(?:\.[a-z0-9-]+)+)(?=[\^/:?|]|$)/i.exec(c.urlFilter || '')
-        let domains = ''
         // "||ads.example.co" without anything behind it also matches ads.example.com
-        if (host && host[0] !== c.urlFilter) domains = host[1].toLowerCase()
-        else if (!c.urlFilter && !c.regexFilter && c.requestDomains) domains = c.requestDomains.join(' ')
-        if (domains && host && c.urlFilter === `${host[0]}^`) rule.filter = undefined // the domain says it all
-        const json = JSON.stringify(rule)
-        if (domains && !rule.filter && !rule.regex) plain.set(json, plain.has(json) ? `${plain.get(json)} ${domains}` : domains)
-        else lines.push(`${domains && ` ${domains} `}\t${json}`)
+        const own = host && host[0] !== c.urlFilter ? [host[1].toLowerCase()] : !c.urlFilter && !c.regexFilter && c.requestDomains
+        if (own && c.urlFilter === `${host?.[0]}^`) rule.filter = undefined // the domain says it all
+        if (!own) head.any.push(rule)
+        else if (rule.filter) add(own[0], JSON.stringify(rule))
+        else {
+          const json = JSON.stringify(rule)
+          if (!numbers.has(json)) numbers.set(json, head.whole.push(rule) - 1)
+          for (const d of own) add(d, numbers.get(json))
+        }
       }
     }
   }
-  for (const [json, domains] of plain) lines.push(` ${[...new Set(domains.split(' '))].join(' ')} \t${json}`)
-  fs.writeFileSync(path.join(dir, FILE), `\n${lines.join('\n')}\n`)
+  const lines = [...byDomain.keys()].sort().map(d => [d, ...byDomain.get(d)].join('\t'))
+  fs.writeFileSync(path.join(dir, FILE), `${JSON.stringify(head)}\n${lines.join('\n')}\n`)
 }
 
 function load(dir) {
   const text = fs.readFileSync(path.join(dir, FILE), 'latin1') // one byte per letter; there's nothing but ASCII in it
-  const parse = json => {
-    const rule = JSON.parse(json)
+  const ready = rule => {
     for (const k of ['from', 'notFrom', 'to', 'notTo', 'types', 'notTypes', 'methods']) if (rule[k]) rule[k] = new Set(rule[k])
     if (rule.filter) rule.piece = rule.filter.split(/[|*^]+/).sort((a, b) => b.length - a.length)[0].toLowerCase() // quicker to look for than the whole filter
     return rule
   }
-  const rest = [] // rules that could match any address
-  for (let i = text.indexOf('\n\t'); i >= 0; i = text.indexOf('\n\t', i + 1)) rest.push(parse(text.slice(i + 2, text.indexOf('\n', i + 1))))
+  const first = text.indexOf('\n') + 1
+  const head = JSON.parse(text.slice(0, first))
+  const whole = head.whole.map(ready)
+  // Rules for any address, by the first four letters of a text that has to be in it: only a few are worth a closer look
+  const always = [], byStart = new Map()
+  for (const rule of head.any.map(ready)) {
+    if (!(rule.piece?.length >= 4)) { always.push(rule); continue }
+    const start = rule.piece.slice(0, 4), l = byStart.get(start)
+    if (l) l.push(rule)
+    else byStart.set(start, [rule])
+  }
 
-  // The rules for a host. A page only talks to a few dozen, so look them up when they come by.
+  // The domain's line, by halving the part where it can be
+  function rulesOf(domain) {
+    let [from, to] = [first, text.length]
+    while (from < to) {
+      const start = Math.max(from, text.lastIndexOf('\n', ((from + to) >> 1) - 1) + 1)
+      const end = text.indexOf('\n', start)
+      const [name, ...rules] = text.slice(start, end).split('\t')
+      if (name === domain) return rules.map(r => (r[0] === '{' ? ready(JSON.parse(r)) : whole[r]))
+      if (name < domain) from = end + 1
+      else to = start
+    }
+    return []
+  }
+  // A page only talks to a few dozen hosts
   const known = new Map()
   function rulesFor(host) {
     let rules = known.get(host)
-    if (rules) return rules
-    rules = []
-    for (const domain of parents(host)) {
-      const word = ` ${domain} `
-      for (let i = text.indexOf(word); i >= 0; i = text.indexOf(word, i + 1)) {
-        const tab = text.indexOf('\t', i)
-        rules.push(parse(text.slice(tab + 1, text.indexOf('\n', tab))))
-      }
+    if (!rules) {
+      if (known.size > 500) known.clear()
+      known.set(host, rules = parents(host).flatMap(rulesOf))
     }
-    if (known.size > 500) known.clear()
-    known.set(host, rules)
     return rules
   }
 
@@ -121,7 +140,8 @@ function load(dir) {
       if (matches(r, q)) best = r
     }
     rulesFor(hostname).forEach(look)
-    rest.forEach(look)
+    always.forEach(look)
+    for (let i = q.lower.length - 4; i >= 0; i--) byStart.get(q.lower.slice(i, i + 4))?.forEach(look)
     return !best || best.type === 'allow' ? null : { type: best.type, empty: best.empty }
   }
 }
