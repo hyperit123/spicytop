@@ -54,9 +54,11 @@ const raw = (view, js) => new Promise((yes, no) => {
 // The value of an expression in a page; it may be a promise
 async function run(view, js, ms = 20000) {
   const id = ++count
-  await raw(view, `window.__t ||= {}; (async () => (${js}))().then(v => { __t[${id}] = { v } }, e => { __t[${id}] = { e: String(e) } }); '0'`)
-  const got = await until(() => raw(view, `JSON.stringify(window.__t?.[${id}] || null)`), ms, 100)
-  if (!got) throw new Error('timeout: ' + js.slice(0, 80))
+  await raw(view, `(window.__t ||= {})[${id}] = 'busy'; (async () => (${js}))().then(v => { __t[${id}] = { v } }, e => { __t[${id}] = { e: String(e) } }); '0'`)
+  let got = 'busy'
+  for (const end = Date.now() + ms; got === 'busy' && Date.now() < end; await sleep(100)) got = await raw(view, `JSON.stringify(window.__t?.[${id}] || 'gone')`).catch(() => got)
+  if (got === 'gone') throw new Error('the page was reloaded') // so the answer won't come
+  if (got === 'busy') throw new Error('timeout: ' + js.slice(0, 80))
   if (got.e) throw new Error(got.e)
   return got.v
 }
