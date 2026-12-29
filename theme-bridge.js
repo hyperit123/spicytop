@@ -116,4 +116,17 @@ ${p.light ? '[data-testid="entity-header"] [data-encore-id="text"]{text-shadow:0
 `
 }
 
-module.exports = { palette, fillScheme, bridgeCss, contrast }
+// Spicetify themes read colours from --spice-* vars generated from color.ini
+function schemeVars(scheme) {
+  let css = ':root{'
+  for (const [k, v] of Object.entries(scheme || {})) {
+    const hex = v.replace(/^#/, '')
+    if (!/^[\w-]+$/.test(k) || !/^([0-9a-f]{3}|[0-9a-f]{6})$/i.test(hex)) continue
+    const full = hex.length === 3 ? hex.replace(/./g, '$&$&') : hex
+    const rgb = [0, 2, 4].map(i => parseInt(full.slice(i, i + 2), 16)).join(',')
+    css += `--spice-${k}:#${hex};--spice-rgb-${k}:${rgb};`
+  }
+  return css + '}\n'
+}
+
+module.exports = { palette, fillScheme, bridgeCss, schemeVars, contrast }

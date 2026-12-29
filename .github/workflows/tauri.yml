@@ -1,0 +1,84 @@
+# The Rust app in tauri/: builds it on real Windows and macOS machines, tests it against the real Spotify page (scripts/smoke-rust.js) and
+# uploads the installers. Playing an actual song needs a login, so that part is done by hand with the uploaded app.
+name: Rust app
+on:
+  workflow_dispatch:
+  push:
+    paths: ['tauri/**', 'scripts/smoke-rust.js', '.github/workflows/tauri.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            bundle: x86_64-pc-windows-msvc
+            files: tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe
+          - os: macos-15-intel
+            target: x86_64-apple-darwin
+            bundle: universal-apple-darwin
+            files: tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    env:
+      TAURI: npx --yes @tauri-apps/cli@2.13.1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            tauri/target
+          key: rust-app-${{ runner.os }}-${{ hashFiles('tauri/Cargo.lock') }}
+      - run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
+        if: runner.os == 'macOS'
+      - run: node scripts/fetch-ublock.js --all tauri/ublock
+        if: runner.os == 'Windows'
+      - run: node scripts/rust-licences.js ${{ matrix.target }}
+      - name: Build for the test
+        working-directory: tauri
+        run: |
+          cargo test --release --target ${{ matrix.target }}
+          $TAURI build --no-bundle --features smoke --target ${{ matrix.target }}
+      - name: Test
+        run: node scripts/smoke-rust.js tauri/target/${{ matrix.target }}/release/spicytop-rust
+      - name: Build the installer
+        if: always()
+        working-directory: tauri
+        run: $TAURI build --target ${{ matrix.bundle }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: spicytop-rust-${{ runner.os }}
+          path: ${{ matrix.files }}
+          retention-days: 90
+      - name: Install it and take a picture
+        if: always()
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            powershell -Command "Start-Process (Get-Item ${{ matrix.files }}) /S -Wait"
+            app="$LOCALAPPDATA/spicytop-rust"
+            find "$app" -maxdepth 2; du -sh "$app"; test -f "$app/ublock/manifest.json"; test -f "$app/licenses/LICENSES-rust.txt"
+            "$app/spicytop-rust.exe" --no-login --store & sleep 25
+            powershell -Command 'Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $s = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $b = New-Object System.Drawing.Bitmap $s.Width, $s.Height; [System.Drawing.Graphics]::FromImage($b).CopyFromScreen(0, 0, 0, 0, $b.Size); $b.Save("$pwd\screen.jpg", [System.Drawing.Imaging.ImageFormat]::Jpeg)'
+          else
+            hdiutil attach -nobrowse -mountpoint dmg ${{ matrix.files }}
+            cp -R dmg/spicytop-rust.app /Applications/; ls -R /Applications/spicytop-rust.app/Contents/Resources; lipo -info /Applications/spicytop-rust.app/Contents/MacOS/spicytop-rust
+            /Applications/spicytop-rust.app/Contents/MacOS/spicytop-rust --no-login --store & sleep 25
+            screencapture -x -t jpg screen.jpg
+          fi
+          kill %1 || true
+          echo "::group::picture"; base64 < screen.jpg | tr -d '\r\n' | fold -w 4000 | sed 's/^/IMG:/'; echo; echo "::endgroup::"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshot-${{ runner.os }}
+          path: screen.jpg

@@ -1,0 +1,10 @@
+{
+  "bundle": {
+    "resources": {
+      "ublock/": "ublock/",
+      "ublock/LICENSE.txt": "licenses/ublock/LICENSE.txt",
+      "ublock/SOURCE.txt": "licenses/ublock/SOURCE.txt",
+      "../vendor/LICENSE-webview2.txt": "licenses/LICENSE-webview2.txt"
+    }
+  }
+}

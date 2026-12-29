@@ -1,0 +1,5 @@
+target/
+gen/
+ublock/
+licenses-rust.txt
+permissions/

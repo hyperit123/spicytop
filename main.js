@@ -9,6 +9,7 @@ const extHost = require('./ext-host')
 const lyrics = require('./lyrics')
 const playback = require('./playback')
 const spicetifyCss = require('./spicetify-css')
+const pageCss = require('./page-css')
 const updater = require('./updater')
 const login = require('./login')
 const blocker = require('./blocker')
@@ -80,14 +81,6 @@ function matchTitleBar() {
   if (!isMac) nativeTheme.themeSource = store.activePalette()?.light ? 'light' : 'dark'
 }
 
-// spotify-preload.js already makes Spotify leave out its "get the app" buttons; the links are here in case that stops working.
-// The empty box is room for window buttons that we don't have (Windows only).
-const ownCss = `#global-nav-bar a[href="/download"], a[role="menuitem"][href*="spotify.com/download"],
-#global-nav-bar > :last-child > div:last-child:empty { display: none !important; }`
-// Spotify's own ads for Premium, with the blocker on (selectors from Rustify)
-const noUpsells = `#global-nav-bar button[data-testid="upgrade-button"],
-a[role="menuitem"][href*="/premium/?ref=web_loggedin_upgrade_menu"] { display: none !important; }`
-
 // (Re)inject the themes folder + whatever the store has switched on, without reloading the page
 async function applyCss() {
   if (!mainWin || mainWin.isDestroyed()) return
@@ -96,22 +89,13 @@ async function applyCss() {
   if (!onSpotify()) return // status.html, or the login page: themes and extensions have no business near a password
   for (const key of cssKeys) await wc.removeInsertedCSS(key).catch(() => {})
   cssKeys = []
-  const lyricsCss = fs.readFileSync(path.join(__dirname, 'lyrics.css'), 'utf8') // built-in lyrics view
-  const own = store.activeCss()
-  const sheets = [store.baseCss(), ownCss, blocker.view().on && noUpsells, lyricsCss, spicetifyCss.compat(own), ...[...loadThemes(), ...own].map(spicetifyCss.translate)].filter(Boolean)
+  const lyrics = fs.readFileSync(path.join(__dirname, 'lyrics.css'), 'utf8') // built-in lyrics view
+  const sheets = pageCss.sheets({ ...store.activeCss(), files: loadThemes(), lyrics, blocker: blocker.view().on })
   // insertCSS ranks below the page's own stylesheets, so on equal specificity Spotify beats the theme. Spicetify themes
   // expect to load last, hence the same CSS again as adopted stylesheets, which rank above them.
   // insertCSS stays for @import, which adopted stylesheets ignore.
   for (const css of sheets) cssKeys.push(await wc.insertCSS(css))
-  await wc.executeJavaScript(`(() => {
-    const mine = window.__spicytopSheets || []
-    const next = ${JSON.stringify(sheets)}.map(css => { const s = new CSSStyleSheet(); s.replaceSync(css); return s })
-    document.adoptedStyleSheets = [...document.adoptedStyleSheets.filter(s => !mine.includes(s)), ...next]
-    window.__spicytopSheets = next
-    // Chromium can keep the last theme's shadows on the player buttons until they're drawn again
-    const bar = document.querySelector('[data-testid="now-playing-bar"]')
-    if (bar) { bar.style.display = 'none'; void bar.offsetHeight; bar.style.display = '' }
-  })()`).catch(e => console.error('[spicytop] theme order:', e.message))
+  await wc.executeJavaScript(`(${pageCss.adopt})(${JSON.stringify(sheets)})`).catch(e => console.error('[spicytop] theme order:', e.message))
 }
 
 function createWindow() {

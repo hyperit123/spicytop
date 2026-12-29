@@ -1,11 +1,7 @@
-// Runs before Spotify's own scripts, on every page the window opens. main.rs wraps it in { } and adds CHECK.
+// Menu → "Test playback": reloads Spotify with a panel that says whether its DRM accepts this browser engine
 const PASS = 30 // seconds. Without a licence a song stops after about 10: only its start isn't encrypted
 const SYSTEMS = { 'com.widevine.alpha': 'Widevine', 'com.microsoft.playready': 'PlayReady', 'com.apple.fps': 'FairPlay' }
 const sleep = ms => new Promise(r => setTimeout(r, ms))
-const until = async (f, ms) => {
-  for (const end = Date.now() + ms; Date.now() < end; await sleep(250)) { const v = f(); if (v) return v }
-  return null
-}
 const request = navigator.requestMediaKeySystemAccess?.bind(navigator)
 const createKeys = window.MediaKeySystemAccess?.prototype.createMediaKeys
 
@@ -136,31 +132,8 @@ function panel() {
   setInterval(draw, 500)
 }
 
-// ---------- --check ----------
-const report = o => { document.title = 'spicytop-check:' + JSON.stringify(o) }
-
-async function checkSpotify() {
-  const opened = await until(() => document.querySelector('main'), 30000)
-  const drm = await probeUntilReady(60000)
-  report({
-    step: 'spotify',
-    webPlayer: !!opened,
-    url: location.href,
-    drm,
-    aac: !!window.MediaSource?.isTypeSupported('audio/mp4; codecs="mp4a.40.2"'),
-    userAgent: navigator.userAgent,
-    text: (document.body?.innerText || '').replace(/\s+/g, ' ').slice(0, 200)
-  })
+if (sessionStorage.getItem('spicytop-test')) {
+  watch()
+  if (document.readyState === 'loading') addEventListener('DOMContentLoaded', panel)
+  else panel()
 }
-async function checkLicence() {
-  const button = await until(() => document.getElementById('loadContentBtn'), 15000)
-  button?.click()
-  const status = await until(() => document.body.innerText.match(/<<[^\n]*(PLATFORM_\w+)/)?.[1], 40000)
-  report({ step: 'licence', status, ...(status ? {} : { text: document.body.innerText.slice(-600) }) })
-}
-
-const ready = f => { if (document.readyState === 'loading') addEventListener('DOMContentLoaded', f); else f() }
-if (location.origin === 'https://open.spotify.com') { // nothing of ours on the login page
-  if (CHECK) ready(checkSpotify)
-  else { watch(); ready(panel) }
-} else if (CHECK && location.host === 'castlabs.github.io') ready(checkLicence)
