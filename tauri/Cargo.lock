@@ -3067,8 +3067,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "spicytop-rust"
-version = "0.0.1"
+name = "spicytop"
+version = "0.0.0"
 dependencies = [
  "base64 0.22.1",
  "block2",
@@ -3079,6 +3079,7 @@ dependencies = [
  "objc2-web-kit",
  "regex",
  "serde_json",
+ "sha2",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",

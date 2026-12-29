@@ -25,13 +25,17 @@ function toRegex(filter) {
   return start + filter.split('*').map(p => p.split('^').map(escape).join('(?:[^a-zA-Z0-9_.%-]|$)')).join('.*') + end
 }
 
-// `pages`: the hosts whose requests get checked. Rules for other sites are dropped, which leaves little to go through.
-function load(dir, pages) {
-  const hosts = new Set(pages.flatMap(parents))
-  const byDomain = new Map() // domain -> rules that only apply there
-  const rest = [] // rules that could match any address
-  const add = (domain, rule) => { const l = byDomain.get(domain); if (l) l.push(rule); else byDomain.set(domain, [rule]) }
+// What spicytop's own pages are; rules for other sites are left out
+const PAGES = ['open.spotify.com', 'accounts.spotify.com', 'www.spotify.com']
+const FILE = 'spotify.txt'
 
+// While installing (scripts/fetch-ublock.js): the rules that can apply to those pages, as one text. Loading the lists themselves took
+// 100 MB of memory for a moment and 20 MB for good. One line per rule: " a.com b.com " (the domains it's for, or nothing), a tab, and its JSON.
+function pick(dir) {
+  const hosts = new Set(PAGES.flatMap(parents))
+  const ours = l => l && l.filter(d => hosts.has(d))
+  const lines = []
+  const plain = new Map() // rules without any condition except the domain, by what they do: one line together
   for (const list of LISTS) {
     for (const kind of ['main', 'regex']) {
       const file = path.join(dir, 'rulesets', kind, `${list}.json`)
@@ -39,29 +43,57 @@ function load(dir, pages) {
       for (const { action, condition: c, priority = 1 } of JSON.parse(fs.readFileSync(file, 'utf8'))) {
         const empty = action.redirect?.extensionPath // a harmless stand-in for the real file
         if (!(action.type === 'block' || action.type === 'allow' || empty)) continue // headers and tracking parameters stay as they are
-        if (c.responseHeaders || (c.initiatorDomains && !within(hosts, c.initiatorDomains)) || (c.topDomains && !within(hosts, c.topDomains))) continue
-        const set = l => l && new Set(l)
+        const [from, notFrom] = [ours(c.initiatorDomains || c.topDomains), ours(c.excludedInitiatorDomains || c.excludedTopDomains)]
+        if (c.responseHeaders || from?.length === 0) continue
         const rule = {
-          type: action.type, empty, priority,
-          from: set(c.initiatorDomains || c.topDomains), notFrom: set(c.excludedInitiatorDomains || c.excludedTopDomains),
-          to: c.urlFilter || c.regexFilter ? set(c.requestDomains) : null, notTo: set(c.excludedRequestDomains),
-          types: set(c.resourceTypes), notTypes: set(c.excludedResourceTypes || (c.resourceTypes ? null : ['main_frame'])),
-          methods: set(c.requestMethods), party: c.domainType,
-          filter: c.urlFilter, regex: c.regexFilter, exact: !!c.isUrlFilterCaseSensitive, test: null
+          type: action.type, empty, priority, from, notFrom: notFrom?.length ? notFrom : undefined,
+          to: c.urlFilter || c.regexFilter ? c.requestDomains : undefined, notTo: c.excludedRequestDomains,
+          types: c.resourceTypes, notTypes: c.excludedResourceTypes || (c.resourceTypes ? undefined : ['main_frame']),
+          methods: c.requestMethods, party: c.domainType, filter: c.urlFilter, regex: c.regexFilter, exact: c.isUrlFilterCaseSensitive || undefined
         }
         const host = /^\|\|([a-z0-9-]+(?:\.[a-z0-9-]+)+)(?=[\^/:?|]|$)/i.exec(c.urlFilter || '')
+        let domains = ''
         // "||ads.example.co" without anything behind it also matches ads.example.com
-        if (host && host[0] !== c.urlFilter) add(host[1].toLowerCase(), rule)
-        else if (c.requestDomains) for (const d of c.requestDomains) add(d, rule)
-        else {
-          if (c.urlFilter) { // a plain piece of text that has to be in there: quicker to look for than the whole filter
-            const piece = c.urlFilter.split(/[|*^]+/).sort((a, b) => b.length - a.length)[0]
-            rule.piece = piece.toLowerCase()
-          }
-          rest.push(rule)
-        }
+        if (host && host[0] !== c.urlFilter) domains = host[1].toLowerCase()
+        else if (!c.urlFilter && !c.regexFilter && c.requestDomains) domains = c.requestDomains.join(' ')
+        if (domains && host && c.urlFilter === `${host[0]}^`) rule.filter = undefined // the domain says it all
+        const json = JSON.stringify(rule)
+        if (domains && !rule.filter && !rule.regex) plain.set(json, plain.has(json) ? `${plain.get(json)} ${domains}` : domains)
+        else lines.push(`${domains && ` ${domains} `}\t${json}`)
       }
     }
+  }
+  for (const [json, domains] of plain) lines.push(` ${[...new Set(domains.split(' '))].join(' ')} \t${json}`)
+  fs.writeFileSync(path.join(dir, FILE), `\n${lines.join('\n')}\n`)
+}
+
+function load(dir) {
+  const text = fs.readFileSync(path.join(dir, FILE), 'latin1') // one byte per letter; there's nothing but ASCII in it
+  const parse = json => {
+    const rule = JSON.parse(json)
+    for (const k of ['from', 'notFrom', 'to', 'notTo', 'types', 'notTypes', 'methods']) if (rule[k]) rule[k] = new Set(rule[k])
+    if (rule.filter) rule.piece = rule.filter.split(/[|*^]+/).sort((a, b) => b.length - a.length)[0].toLowerCase() // quicker to look for than the whole filter
+    return rule
+  }
+  const rest = [] // rules that could match any address
+  for (let i = text.indexOf('\n\t'); i >= 0; i = text.indexOf('\n\t', i + 1)) rest.push(parse(text.slice(i + 2, text.indexOf('\n', i + 1))))
+
+  // The rules for a host. A page only talks to a few dozen, so look them up when they come by.
+  const known = new Map()
+  function rulesFor(host) {
+    let rules = known.get(host)
+    if (rules) return rules
+    rules = []
+    for (const domain of parents(host)) {
+      const word = ` ${domain} `
+      for (let i = text.indexOf(word); i >= 0; i = text.indexOf(word, i + 1)) {
+        const tab = text.indexOf('\t', i)
+        rules.push(parse(text.slice(tab + 1, text.indexOf('\n', tab))))
+      }
+    }
+    if (known.size > 500) known.clear()
+    known.set(host, rules)
+    return rules
   }
 
   const matches = (r, q) => {
@@ -88,10 +120,10 @@ function load(dir, pages) {
       if (best && (r.priority < best.priority || (r.priority === best.priority && RANK[r.type] <= RANK[best.type]))) return
       if (matches(r, q)) best = r
     }
-    for (const d of q.to) byDomain.get(d)?.forEach(look)
+    rulesFor(hostname).forEach(look)
     rest.forEach(look)
     return !best || best.type === 'allow' ? null : { type: best.type, empty: best.empty }
   }
 }
 
-module.exports = { LISTS, load }
+module.exports = { LISTS, pick, load }

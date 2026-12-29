@@ -27,7 +27,7 @@ module.exports = {
   publish: null,
   files: [
     '*.js', '*.css', '*.html',
-    'ext/**', 'store/**', 'themes/**', 'vendor/**', 'assets/icon.png', 'assets/icon.ico', 'LICENSE'
+    'ext/**', 'store/**', 'themes/**', 'vendor/**', '!vendor/ublock/rulesets', 'assets/icon.png', 'assets/icon.ico', 'LICENSE'
   ],
   // Every licence as a readable file next to the app (menu: Licences)
   extraResources: [

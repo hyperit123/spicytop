@@ -248,10 +248,7 @@ function renderUpdate(u) {
 
   const button = (label, fn, primary) => el('button', { class: primary ? 'btn primary' : 'btn', onclick: () => fn() }, label)
   const page = primary => button('Open the download page', api.openReleases, primary)
-  const ready = {
-    mac: ' macOS may then ask for access to "spicytop Safe Storage": choose Always Allow to stay logged in to Spotify.',
-    deb: ' Your system will ask for your password.'
-  }[u.kind] || ''
+  const ready = u.kind === 'deb' ? ' Your system will ask for your password.' : ''
   const show = {
     checking: () => u.asked && ['Checking for updates…'],
     up_to_date: () => u.asked && [`You have the newest version (${u.version}).`],

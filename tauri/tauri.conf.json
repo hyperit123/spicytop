@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "spicytop-rust",
+  "productName": "spicytop",
   "version": "../package.json",
-  "identifier": "app.spicytop.rust",
+  "identifier": "app.spicytop",
   "build": { "frontendDist": ["../store", "../status.html"] },
   "app": {
     "windows": [],
@@ -22,6 +22,6 @@
       "../vendor/LICENSE-spicetify.txt": "licenses/LICENSE-spicetify.txt",
       "licenses-rust.txt": "licenses/LICENSES-rust.txt"
     },
-    "macOS": { "signingIdentity": "-" }
+    "macOS": { "signingIdentity": "-", "minimumSystemVersion": "12.0" }
   }
 }

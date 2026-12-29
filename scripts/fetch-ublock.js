@@ -7,14 +7,15 @@ const crypto = require('crypto')
 const fs = require('fs')
 const path = require('path')
 const zlib = require('zlib')
-const { LISTS } = require('../blocker-rules')
+const { LISTS, pick } = require('../blocker-rules')
 
 const VERSION = '2026.1124.1811'
 const SHA256 = 'b0472c07028ced638cc0ae7c57403dd95ad6cdfc7391a37f9fa7aaf6239dfc55'
 const FILE = `uBOLite_${VERSION}.chromium.zip`
 const RELEASE = 'https://github.com/uBlockOrigin/uBOL-home/releases'
 const SOURCE = `uBlock Origin Lite ${VERSION}, by Raymond Hill and contributors. Licence: GPL-3.0, see LICENSE.txt.
-The files here are unmodified copies from ${FILE}.
+The files here are unmodified copies from ${FILE}, except for spotify.txt:
+that has the rules from its rulesets that can apply to Spotify's pages, put together by spicytop.
 Release: ${RELEASE}/tag/${VERSION}
 Source:  https://github.com/uBlockOrigin/uBOL-home/tree/${VERSION}
 SHA-256: ${SHA256}
@@ -57,6 +58,7 @@ async function main() {
     fs.mkdirSync(path.dirname(to), { recursive: true })
     fs.writeFileSync(to, read())
   }
+  if (!all) pick(out)
   fs.writeFileSync(done, SOURCE)
   console.log(`uBlock Origin Lite ${VERSION} -> ${out}`)
 }

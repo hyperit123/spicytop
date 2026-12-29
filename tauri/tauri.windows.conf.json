@@ -1,5 +1,6 @@
 {
   "bundle": {
+    "windows": { "nsis": { "installerHooks": "replace-electron.nsh" } },
     "resources": {
       "ublock/": "ublock/",
       "ublock/LICENSE.txt": "licenses/ublock/LICENSE.txt",

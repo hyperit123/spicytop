@@ -5,7 +5,7 @@ const { load } = require('../blocker-rules')
 
 const PAGE = 'open.spotify.com'
 const start = performance.now()
-const decide = load(path.join(__dirname, '..', 'vendor', 'ublock'), [PAGE, 'accounts.spotify.com', 'www.spotify.com'])
+const decide = load(path.join(__dirname, '..', 'vendor', 'ublock'))
 const loading = performance.now() - start
 
 const through = [
