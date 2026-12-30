@@ -89,7 +89,9 @@ jobs:
       - run: node scripts/rust-licences.js
       - name: Build
         working-directory: tauri
-        run: $TAURI build --target ${{ matrix.target }}
+        run: |
+          rm -rf target/${{ matrix.target }}/release/bundle # the cache still has the installer of the version before
+          $TAURI build --target ${{ matrix.target }}
       # The ends of these names are what updaters look for (updater.js, tauri/src/updates.rs)
       - run: |
           mkdir out; name=out/spicytop-$(node -p 'require("./package.json").version')
