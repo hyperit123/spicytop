@@ -1,0 +1,56 @@
+# How much memory do the apps use with a theme on, and does it stay steady? (scripts/measure.js)
+name: Measure
+on:
+  workflow_dispatch:
+  push:
+    branches-ignore: [main]
+    paths: [scripts/measure.js, .github/workflows/measure.yml]
+permissions:
+  contents: read
+env: { THEME: hazy, USE: '4', ROUNDS: '1' }
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: plain, variants: '' }
+          - { name: small, variants: 'low=--enable-low-end-device-mode gpu=--force-gpu-mem-available-mb=96' }
+          - { name: heap, variants: 'semi=--js-flags=--max-semi-space-size=4 cache=--disable-features=BackForwardCache' }
+          - { name: none, theme: none, variants: '' }
+    env: { THEME: "${{ matrix.theme || 'hazy' }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: sudo apt-get update -qq && sudo apt-get install -y xvfb
+      - run: npm ci && npx electron-builder --linux dir --x64
+      - run: sudo cp -r release/linux-unpacked /opt/new && sudo chown root /opt/new/chrome-sandbox && sudo chmod 4755 /opt/new/chrome-sandbox
+      - run: xvfb-run -a -s "-screen 0 1400x900x24" node scripts/measure.js /opt/new/spicytop ${{ matrix.variants }}
+  rust:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults: { run: { shell: bash } }
+    env: { CARGO_PROFILE_RELEASE_LTO: 'off', CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16', RUST: '1' }
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, exe: .exe, variants: 'low=WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--enable-low-end-device-mode semi=WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--js-flags=--max-semi-space-size=4' }
+          - { os: macos-latest, target: aarch64-apple-darwin, variants: '' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            tauri/target
+          key: rust-test-${{ matrix.target }}-${{ hashFiles('tauri/Cargo.lock') }}
+      - run: |
+          if [ "$RUNNER_OS" = Windows ]; then node scripts/fetch-ublock.js --all tauri/ublock
+          else node scripts/fetch-ublock.js && node scripts/webkit-rules.js; fi
+          node scripts/rust-licences.js ${{ matrix.target }}
+          cd tauri && npx --yes @tauri-apps/cli@2.13.1 build --no-bundle --features smoke --target ${{ matrix.target }}
+      - run: node scripts/measure.js tauri/target/${{ matrix.target }}/release/spicytop${{ matrix.exe }} ${{ matrix.variants }}
