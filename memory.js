@@ -23,10 +23,14 @@ function watch(getWindow) {
     const wc = win.webContents, now = own(wc.getOSProcessId())
     if (wc.getOSProcessId() !== pid) { pid = wc.getOSProcessId(); low = 0 } // another page
     low = Math.min(low, now) // what was left after the last time
+    if (process.env.SPICYTOP_MEMORY) console.log(`[memory] pid ${pid} ${now.toFixed(0)}`)
     if (now < LIMIT || now < low + GROWN || Date.now() - last < AGAIN) return
     last = Date.now()
     low = Infinity
-    wc.send('memory:clear') // spotify-preload.js
+    const how = process.env.SPICYTOP_MEMORY || 'frame'
+    if (how === 'frame') wc.send('memory:clear') // spotify-preload.js
+    else { try { wc.debugger.attach() } catch {}; wc.debugger.sendCommand('Memory.simulatePressureNotification', { level: 'critical' }).then(() => how === 'gc' && wc.debugger.sendCommand('HeapProfiler.collectGarbage')).catch(e => console.log('[memory]', e.message)) }
+    if (process.env.SPICYTOP_MEMORY) { const t = Date.now(), p = pid; console.log(`[memory] ${how} at ${now.toFixed(0)}`); setTimeout(() => console.log(`[memory] ${how} after ${Date.now() - t} ms: ${own(p).toFixed(0)}`), 2500) }
   }, EVERY)
   app.once('will-quit', () => clearInterval(timer))
 }

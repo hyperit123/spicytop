@@ -104,7 +104,7 @@ async function open(data, extra) {
   const app = spawn(use, args, { env: { ...process.env, ...env, SPICYTOP_DATA: data }, stdio: ['pipe', 'pipe', 'ignore'] })
   let id = 0, rest = ''
   const waiting = new Map()
-  app.stdout.on('data', d => { if (!rust) return; const l = (rest + d).split('\n'); rest = l.pop(); for (const x of l) try { const { id, result } = JSON.parse(x); waiting.get(id)?.(JSON.parse(result)) } catch {} })
+  app.stdout.on('data', d => { if (!rust) return String(d).split('\n').filter(l => l.startsWith('[memory]')).forEach(l => console.log(l)); const l = (rest + d).split('\n'); rest = l.pop(); for (const x of l) try { const { id, result } = JSON.parse(x); waiting.get(id)?.(JSON.parse(result)) } catch {} })
   const ask = js => rust
     ? Promise.race([new Promise(y => { waiting.set(++id, y); app.stdin.write(JSON.stringify({ id, view: 'main', js }) + '\n') }), sleep(3000)])
     : (async () => {

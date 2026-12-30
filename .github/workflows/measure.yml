@@ -15,8 +15,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        theme: [hazy, text, none]
-    env: { THEME: "${{ matrix.theme }}" }
+        theme: [hazy]
+        how: [frame, pressure, gc]
+    env: { THEME: "${{ matrix.theme }}", SPICYTOP_MEMORY: "${{ matrix.how }}", USE: '3' }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -26,6 +27,7 @@ jobs:
       - run: sudo cp -r release/linux-unpacked /opt/new && sudo chown root /opt/new/chrome-sandbox && sudo chmod 4755 /opt/new/chrome-sandbox
       - run: xvfb-run -a -s "-screen 0 1400x900x24" node scripts/measure.js /opt/new/spicytop
   rust:
+    if: ${{ !contains(github.event.head_commit.message, '[linux only]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     defaults: { run: { shell: bash } }
