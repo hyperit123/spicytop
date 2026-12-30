@@ -19,6 +19,11 @@ function sheets({ scheme, theme, imports, snippets, files, lyrics, blocker }) {
   return [bridgeCss(palette(scheme)), ownCss, blocker && noUpsells, lyrics, spicetifyCss.compat(own), ...[...files, ...own].map(spicetifyCss.translate)].filter(Boolean)
 }
 
+// Adopted stylesheets ignore @import (mostly fonts), so those have to go in another way. On Linux, @font-face goes with them.
+const plain = css => css.replace(/\/\*[\s\S]*?\*\//g, '')
+const imports = sheets => sheets.flatMap(css => plain(css).match(/@import\s+(?:url\([^)]*\)|"[^"]*"|'[^']*')[^;{}]*;/g) || [])
+const fonts = sheets => sheets.flatMap(css => plain(css).match(/@font-face\s*\{[^}]*\}/g) || [])
+
 // Runs in the page, replacing the last ones. Adopted stylesheets rank above the page's own, like Spicetify themes expect.
 function adopt(sheets) {
   const mine = window.__spicytopSheets || []
@@ -30,4 +35,4 @@ function adopt(sheets) {
   if (bar) { bar.style.display = 'none'; void bar.offsetHeight; bar.style.display = '' }
 }
 
-module.exports = { sheets, adopt }
+module.exports = { sheets, adopt, imports, fonts }

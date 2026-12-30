@@ -4,10 +4,10 @@ on:
   workflow_dispatch:
   push:
     branches-ignore: [main]
-    paths: [scripts/measure.js, .github/workflows/measure.yml]
+    paths: [scripts/measure.js, memory.js, .github/workflows/measure.yml]
 permissions:
   contents: read
-env: { THEME: hazy, USE: '4', ROUNDS: '1', PROBE: '1' }
+env: { THEME: hazy, USE: '4', ROUNDS: '1' }
 jobs:
   linux:
     runs-on: ubuntu-latest
@@ -15,9 +15,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { name: probe, variants: '' }
-    env: { THEME: "${{ matrix.theme || 'hazy' }}" }
+        theme: [hazy, text, none]
+    env: { THEME: "${{ matrix.theme }}" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -25,18 +24,18 @@ jobs:
       - run: sudo apt-get update -qq && sudo apt-get install -y xvfb
       - run: npm ci && npx electron-builder --linux dir --x64
       - run: sudo cp -r release/linux-unpacked /opt/new && sudo chown root /opt/new/chrome-sandbox && sudo chmod 4755 /opt/new/chrome-sandbox
-      - run: xvfb-run -a -s "-screen 0 1400x900x24" node scripts/measure.js /opt/new/spicytop ${{ matrix.variants }}
+      - run: xvfb-run -a -s "-screen 0 1400x900x24" node scripts/measure.js /opt/new/spicytop
   rust:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     defaults: { run: { shell: bash } }
-    env: { CARGO_PROFILE_RELEASE_LTO: 'off', CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16', RUST: '1', WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=9333' }
+    env: { CARGO_PROFILE_RELEASE_LTO: 'off', CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16', RUST: '1' }
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-latest, target: x86_64-pc-windows-msvc, exe: .exe, variants: '' }
-          - { os: macos-latest, target: aarch64-apple-darwin, variants: '' }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, exe: .exe }
+          - { os: macos-latest, target: aarch64-apple-darwin }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
@@ -50,4 +49,4 @@ jobs:
           else node scripts/fetch-ublock.js && node scripts/webkit-rules.js; fi
           node scripts/rust-licences.js ${{ matrix.target }}
           cd tauri && npx --yes @tauri-apps/cli@2.13.1 build --no-bundle --features smoke --target ${{ matrix.target }}
-      - run: node scripts/measure.js tauri/target/${{ matrix.target }}/release/spicytop${{ matrix.exe }} ${{ matrix.variants }}
+      - run: node scripts/measure.js tauri/target/${{ matrix.target }}/release/spicytop${{ matrix.exe }}

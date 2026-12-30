@@ -14,6 +14,7 @@ const updater = require('./updater')
 const login = require('./login')
 const blocker = require('./blocker')
 const privacy = require('./privacy')
+const memory = require('./memory')
 
 const SPOTIFY = 'https://open.spotify.com'
 const isMac = process.platform === 'darwin'
@@ -91,10 +92,10 @@ async function applyCss() {
   cssKeys = []
   const lyrics = fs.readFileSync(path.join(__dirname, 'lyrics.css'), 'utf8') // built-in lyrics view
   const sheets = pageCss.sheets({ ...store.activeCss(), files: loadThemes(), lyrics, blocker: blocker.view().on })
-  // insertCSS ranks below the page's own stylesheets, so on equal specificity Spotify beats the theme. Spicetify themes
-  // expect to load last, hence the same CSS again as adopted stylesheets, which rank above them.
-  // insertCSS stays for @import, which adopted stylesheets ignore.
-  for (const css of sheets) cssKeys.push(await wc.insertCSS(css))
+  // Adopted stylesheets rank above the page's own, which Spicetify themes expect. They ignore @import, so that goes in with insertCSS.
+  // Only that: a second copy of the whole theme costs memory and makes every change of the page slower.
+  const extra = [...pageCss.imports(sheets), ...pageCss.fonts(sheets)].join('\n')
+  if (extra) cssKeys.push(await wc.insertCSS(extra))
   await wc.executeJavaScript(`(${pageCss.adopt})(${JSON.stringify(sheets)})`).catch(e => console.error('[spicytop] theme order:', e.message))
 }
 
@@ -223,6 +224,7 @@ app.whenReady().then(async () => {
   login.open(win)
   playback.checkSignature(win)
   updater.start()
+  memory.watch(() => mainWin)
   if (process.argv.includes('--store')) storeView.open() // npm start -- --store
 })
 

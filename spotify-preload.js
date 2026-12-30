@@ -1,6 +1,6 @@
 // Preload for the Spotify window: adds a store button to the top bar, next to the bell.
 // Runs in an isolated world: the page can't see or call anything here.
-const { ipcRenderer, contextBridge } = require('electron')
+const { ipcRenderer, contextBridge, webFrame } = require('electron')
 
 // "spicytop (<computer name>)", from main.js
 const DEVICE_NAME = (() => { try { return ipcRenderer.sendSync('app:deviceName') || 'spicytop' } catch { return 'spicytop' } })()
@@ -470,3 +470,4 @@ function renameLocalDevice() {
 window.addEventListener('resize', placeView)
 window.addEventListener('keydown', e => { if (e.key === 'Escape' && LY.open) closeLyrics() })
 ipcRenderer.on('lyrics:toggle', toggleLyrics)
+ipcRenderer.on('memory:clear', () => webFrame.clearCache()) // from memory.js, Electron app only

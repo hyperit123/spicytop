@@ -66,7 +66,7 @@ if (process.platform !== 'win32') {
 // Adopted stylesheets ignore @import (mostly fonts), so those go into a normal one
 let imports = null
 function addImports(sheets) {
-  const found = sheets.flatMap(css => css.replace(/\/\*[\s\S]*?\*\//g, '').match(/@import\s+(?:url\([^)]*\)|"[^"]*"|'[^']*')[^;{}]*;/g) || [])
+  const found = pageCss.imports(sheets)
   imports?.remove()
   imports = null
   if (!found.length) return
