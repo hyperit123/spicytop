@@ -571,7 +571,7 @@ fn listen_for_tests(app: AppHandle) {
             }
             #[cfg(target_os = "macos")]
             if let (Some("clear"), Some(page)) = (q["view"].as_str(), main_view(&app)) {
-                webkit::clear_memory_cache(&page);
+                webkit::clear_memory(&page);
                 continue;
             }
             match app.get_webview(q["view"].as_str().unwrap_or("main")) {

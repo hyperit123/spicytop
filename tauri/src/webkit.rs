@@ -3,8 +3,8 @@
 use block2::RcBlock;
 use objc2::{rc::Retained, MainThreadMarker};
 use objc2_app_kit::NSView;
-use objc2_foundation::{NSArray, NSDate, NSError, NSPoint, NSRect, NSSet, NSSize, NSString};
-use objc2_web_kit::{WKContentRuleList, WKContentRuleListStore, WKUserContentController, WKWebView, WKWebsiteDataTypeMemoryCache};
+use objc2_foundation::{NSArray, NSError, NSPoint, NSRect, NSSize, NSString};
+use objc2_web_kit::{WKContentRuleList, WKContentRuleListStore, WKUserContentController};
 use std::{fs, path::Path};
 use tauri::Webview;
 
@@ -83,11 +83,20 @@ unsafe fn forget_others(store: &Retained<WKContentRuleListStore>, keep: &NSStrin
     })));
 }
 
-/// Lets go of what the page has loaded and no longer shows, mostly images. They're on disk too.
-pub fn clear_memory_cache(view: &Webview) {
+/// (temporary: which of these does this macOS have?)
+pub fn clear_memory(view: &Webview) {
+    use objc2::{msg_send, runtime::{AnyObject, Bool}, sel};
     let _ = view.with_webview(|w| unsafe {
-        let page = &*(w.inner() as *const WKWebView);
-        let kinds = NSSet::from_slice(&[WKWebsiteDataTypeMemoryCache]);
-        page.configuration().websiteDataStore().removeDataOfTypes_modifiedSince_completionHandler(&kinds, &NSDate::distantPast(), &RcBlock::new(|| {}));
+        let page = &*(w.inner() as *const AnyObject);
+        let config: Retained<AnyObject> = msg_send![page, configuration];
+        let pool: Retained<AnyObject> = msg_send![&config, processPool];
+        let own: Bool = msg_send![&pool, respondsToSelector: sel!(_sendMemoryPressureEventToWebProcessesForTesting:)];
+        let collect: Bool = msg_send![&pool, respondsToSelector: sel!(_garbageCollectJavaScriptObjectsForTesting)];
+        println!("[memory] pressure {} collect {}", own.as_bool(), collect.as_bool());
+        if own.as_bool() {
+            let _: () = msg_send![&pool, _sendMemoryPressureEventToWebProcessesForTesting: Bool::YES];
+        } else if collect.as_bool() {
+            let _: () = msg_send![&pool, _garbageCollectJavaScriptObjectsForTesting];
+        }
     });
 }

@@ -15,9 +15,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        theme: [hazy]
-        how: [frame, pressure, both]
-    env: { THEME: "${{ matrix.theme }}", SPICYTOP_MEMORY: "${{ matrix.how }}", USE: '3' }
+        theme: [hazy, text, none]
+    env: { THEME: "${{ matrix.theme }}" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -37,7 +36,6 @@ jobs:
       matrix:
         include:
           - { os: macos-latest, target: aarch64-apple-darwin, theme: hazy }
-          - { os: macos-latest, target: aarch64-apple-darwin, theme: none }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
