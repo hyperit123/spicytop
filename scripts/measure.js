@@ -34,7 +34,7 @@ function processes(root) {
   find(root)
   if (isMac && rust) mine.push(...all.filter(p => /com\.apple\.WebKit\.(WebContent|GPU|Networking)/.test(p.cmd)))
   for (const p of mine) {
-    p.type = /--type=([\w-]+)/.exec(p.cmd)?.[1] || /WebKit\.(\w+)/.exec(p.cmd)?.[1] || 'main'
+    p.type = /--type=([\w-]+)/.exec(p.cmd)?.[1] || /com\.apple\.WebKit\.(\w+)/.exec(p.cmd)?.[1] || 'main'
     if (p.type === 'utility') p.type = /utility-sub-type=(\w+)/.exec(p.cmd)?.[1] || p.type
     if (process.platform === 'linux') {
       try {
@@ -121,10 +121,25 @@ async function open(data, extra) {
   const ready = `(() => { const m = document.querySelector('main'); if (location.host !== 'open.spotify.com' || !m) return 0; window.__seen ||= Date.now(); return JSON.stringify([Math.round(performance.timeOrigin), window.__seen]) })()`
   let shown
   while (!shown && Date.now() - t0 < 60000) { try { shown = JSON.parse(await ask(ready)) || null } catch {} if (!shown) await sleep(50) }
-  return { app, ask, port: rust ? 9333 : port, page: shown ? shown[0] - t0 : NaN, shown: shown ? shown[1] - t0 : NaN }
+  return { app, ask, command: view => app.stdin.write(JSON.stringify({ id: ++id, view }) + '\n'), port: rust ? 9333 : port, page: shown ? shown[0] - t0 : NaN, shown: shown ? shown[1] - t0 : NaN }
 }
 // PROBE=1: what is it that grew, and what gives it back? Asks Chromium through its debugging port.
 async function probe(run, total) {
+  if (isMac) {
+    const state = what => {
+      console.log(`probe ${what}: ${total().map(([k, v]) => `${k} ${v}`).join(', ')}`)
+      const page = processes(run.app.pid).filter(p => /WebContent|GPU/.test(p.type)).sort((a, b) => b.memory - a.memory).slice(0, 2)
+      for (const p of page) console.log(`probe   ${p.type}: ` + sh('sudo', ['footprint', String(p.pid)]).split('\n').map(l => /^\s*([\d.]+ [KMG]B)\s+.*?\s{2,}\d+\s+(.+?)\s*$/.exec(l)).filter(m => m && /MB|GB/.test(m[1])).map(m => `${m[2]} ${m[1]}`).join(', '))
+    }
+    state('before')
+    run.command('clear')
+    await sleep(6000)
+    state('memory cache cleared')
+    sh('notifyutil', ['-p', 'org.WebKit.lowMemory'])
+    await sleep(6000)
+    state('told that memory is low')
+    return
+  }
   const page = (await (await fetch(`http://127.0.0.1:${run.port}/json`)).json()).find(t => t.type === 'page' && t.url.includes('open.spotify.com'))
   const ws = new WebSocket(page.webSocketDebuggerUrl)
   await new Promise((y, n) => { ws.onopen = y; ws.onerror = n })

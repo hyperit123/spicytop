@@ -5,12 +5,15 @@ const { app } = require('electron')
 const fs = require('fs')
 
 const EVERY = 5000
-const LIMIT = 230 // MB for the page's process; the others take 170 to 240 together
+const LIMIT = 250 // MB for the page's process; the others take 170 to 240 together
 const GROWN = 20 // MB since the last time, or a page that really needs more would be cleared over and over
 const AGAIN = 20000
 
-const own = pid => { // the process's own memory in MB
-  try { return Number(/^RssAnon:\s+(\d+)/m.exec(fs.readFileSync(`/proc/${pid}/status`, 'utf8'))[1]) / 1024 } catch { return 0 }
+const own = pid => { // the process's own memory in MB. Decoded images are in the shared part.
+  try {
+    const s = fs.readFileSync(`/proc/${pid}/status`, 'utf8')
+    return ['RssAnon', 'RssShmem'].reduce((sum, k) => sum + Number(new RegExp(`^${k}:\\s+(\\d+)`, 'm').exec(s)[1]), 0) / 1024
+  } catch { return 0 }
 }
 
 // getWindow: () => the Spotify window or null
@@ -28,8 +31,8 @@ function watch(getWindow) {
     last = Date.now()
     low = Infinity
     const how = process.env.SPICYTOP_MEMORY || 'frame'
-    if (how === 'frame') wc.send('memory:clear') // spotify-preload.js
-    else { try { wc.debugger.attach() } catch {}; wc.debugger.sendCommand('Memory.simulatePressureNotification', { level: 'critical' }).then(() => how === 'gc' && wc.debugger.sendCommand('HeapProfiler.collectGarbage')).catch(e => console.log('[memory]', e.message)) }
+    if (how !== 'pressure') wc.send('memory:clear')
+    if (how !== 'frame') { try { wc.debugger.attach() } catch {}; wc.debugger.sendCommand('Memory.simulatePressureNotification', { level: 'critical' }).then(() => how === 'gc' && wc.debugger.sendCommand('HeapProfiler.collectGarbage')).catch(e => console.log('[memory]', e.message)) }
     if (process.env.SPICYTOP_MEMORY) { const t = Date.now(), p = pid; console.log(`[memory] ${how} at ${now.toFixed(0)}`); setTimeout(() => console.log(`[memory] ${how} after ${Date.now() - t} ms: ${own(p).toFixed(0)}`), 2500) }
   }, EVERY)
   app.once('will-quit', () => clearInterval(timer))

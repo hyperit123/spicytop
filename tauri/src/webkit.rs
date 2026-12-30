@@ -3,8 +3,8 @@
 use block2::RcBlock;
 use objc2::{rc::Retained, MainThreadMarker};
 use objc2_app_kit::NSView;
-use objc2_foundation::{NSArray, NSError, NSPoint, NSRect, NSSize, NSString};
-use objc2_web_kit::{WKContentRuleList, WKContentRuleListStore, WKUserContentController};
+use objc2_foundation::{NSArray, NSDate, NSError, NSPoint, NSRect, NSSet, NSSize, NSString};
+use objc2_web_kit::{WKContentRuleList, WKContentRuleListStore, WKUserContentController, WKWebView, WKWebsiteDataTypeMemoryCache};
 use std::{fs, path::Path};
 use tauri::Webview;
 
@@ -81,4 +81,13 @@ unsafe fn forget_others(store: &Retained<WKContentRuleListStore>, keep: &NSStrin
             from.removeContentRuleListForIdentifier_completionHandler(Some(&name), Some(&RcBlock::new(|_: *mut NSError| {})));
         }
     })));
+}
+
+/// Lets go of what the page has loaded and no longer shows, mostly images. They're on disk too.
+pub fn clear_memory_cache(view: &Webview) {
+    let _ = view.with_webview(|w| unsafe {
+        let page = &*(w.inner() as *const WKWebView);
+        let kinds = NSSet::from_slice(&[WKWebsiteDataTypeMemoryCache]);
+        page.configuration().websiteDataStore().removeDataOfTypes_modifiedSince_completionHandler(&kinds, &NSDate::distantPast(), &RcBlock::new(|| {}));
+    });
 }
