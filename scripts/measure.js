@@ -121,7 +121,36 @@ async function open(data, extra) {
   const ready = `(() => { const m = document.querySelector('main'); if (location.host !== 'open.spotify.com' || !m) return 0; window.__seen ||= Date.now(); return JSON.stringify([Math.round(performance.timeOrigin), window.__seen]) })()`
   let shown
   while (!shown && Date.now() - t0 < 60000) { try { shown = JSON.parse(await ask(ready)) || null } catch {} if (!shown) await sleep(50) }
-  return { app, ask, page: shown ? shown[0] - t0 : NaN, shown: shown ? shown[1] - t0 : NaN }
+  return { app, ask, port: rust ? 9333 : port, page: shown ? shown[0] - t0 : NaN, shown: shown ? shown[1] - t0 : NaN }
+}
+// PROBE=1: what is it that grew, and what gives it back? Asks Chromium through its debugging port.
+async function probe(run, total) {
+  const page = (await (await fetch(`http://127.0.0.1:${run.port}/json`)).json()).find(t => t.type === 'page' && t.url.includes('open.spotify.com'))
+  const ws = new WebSocket(page.webSocketDebuggerUrl)
+  await new Promise((y, n) => { ws.onopen = y; ws.onerror = n })
+  let id = 0
+  const waiting = new Map()
+  ws.onmessage = m => { const d = JSON.parse(m.data); waiting.get(d.id)?.(d.result || d.error) }
+  const send = (method, params = {}) => new Promise(y => { waiting.set(++id, y); ws.send(JSON.stringify({ id, method, params })) })
+  await send('Performance.enable')
+  const state = async what => {
+    await sleep(6000)
+    const m = Object.fromEntries((await send('Performance.getMetrics')).metrics.map(m => [m.name, m.value]))
+    console.log(`probe ${what}: ${total().map(([k, v]) => `${k} ${v}`).join(', ')} | JS ${(m.JSHeapUsedSize / 1048576).toFixed(0)} of ${(m.JSHeapTotalSize / 1048576).toFixed(0)} MB, ${m.Nodes} nodes, ${m.JSEventListeners} listeners, ${m.Documents} documents`)
+  }
+  await state('before')
+  console.log('  ', JSON.stringify(await send('Memory.simulatePressureNotification', { level: 'moderate' })))
+  await state('pressure moderate')
+  console.log('  ', JSON.stringify(await send('Memory.simulatePressureNotification', { level: 'critical' })))
+  await state('pressure critical')
+  await send('HeapProfiler.collectGarbage')
+  await state('garbage collected')
+  await send('Memory.forciblyPurgeJavaScriptMemory')
+  await state('purged')
+  await send('Page.reload')
+  await sleep(15000)
+  await state('reloaded')
+  ws.close()
 }
 async function close({ app }) {
   const gone = new Promise(r => app.on('exit', r))
@@ -167,6 +196,7 @@ const middle = l => [...l].sort((a, b) => a - b)[Math.floor(l.length / 2)]
           if (seen.at(-1) >= Math.max(...seen)) { for (const k in parts) delete parts[k]; for (const p of now) parts[p.type] = Math.round((parts[p.type] || 0) + (p.memory || 0)) }
         }
         await sleep(60000)
+        if (process.env.PROBE) await probe(run, () => { const t = {}; for (const p of processes(run.app.pid)) t[p.type] = Math.round((t[p.type] || 0) + (p.memory || 0)); return Object.entries({ all: Object.values(t).reduce((a, b) => a + b, 0), ...t }) }).catch(e => console.log('probe:', e))
         const after = sum(processes(run.app.pid), 'memory')
         Object.assign(r, { most: Math.max(...seen), usual: middle(seen), after, moves: Math.max(...seen, after) - Math.min(...seen, after) })
         console.log(`use ${name}: ${[...seen, after].map(v => v.toFixed(0)).join(' ')} | at most: ${JSON.stringify(parts)} | pages: ${where}`)

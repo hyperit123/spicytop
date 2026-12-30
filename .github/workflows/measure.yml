@@ -7,7 +7,7 @@ on:
     paths: [scripts/measure.js, .github/workflows/measure.yml]
 permissions:
   contents: read
-env: { THEME: hazy, USE: '4', ROUNDS: '1' }
+env: { THEME: hazy, USE: '4', ROUNDS: '1', PROBE: '1' }
 jobs:
   linux:
     runs-on: ubuntu-latest
@@ -16,10 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: plain, variants: '' }
-          - { name: small, variants: 'low=--enable-low-end-device-mode gpu=--force-gpu-mem-available-mb=96' }
-          - { name: heap, variants: 'semi=--js-flags=--max-semi-space-size=4 cache=--disable-features=BackForwardCache' }
-          - { name: none, theme: none, variants: '' }
+          - { name: probe, variants: '' }
     env: { THEME: "${{ matrix.theme || 'hazy' }}" }
     steps:
       - uses: actions/checkout@v4
@@ -33,12 +30,12 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     defaults: { run: { shell: bash } }
-    env: { CARGO_PROFILE_RELEASE_LTO: 'off', CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16', RUST: '1' }
+    env: { CARGO_PROFILE_RELEASE_LTO: 'off', CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16', RUST: '1', WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=9333' }
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-latest, target: x86_64-pc-windows-msvc, exe: .exe, variants: 'low=WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--enable-low-end-device-mode semi=WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--js-flags=--max-semi-space-size=4' }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, exe: .exe, variants: '' }
           - { os: macos-latest, target: aarch64-apple-darwin, variants: '' }
     steps:
       - uses: actions/checkout@v4
