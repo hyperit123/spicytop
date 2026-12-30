@@ -15,6 +15,8 @@ const TYPES = {
   websocket: 'websocket', ping: 'ping', other: 'other', csp_report: 'other', sub_frame: 'document'
 }
 const MAX = 150000 // WebKit's limit
+// WebKit gets songs as `media`, from addresses that audio ads also come from. Chromium gets them through `fetch`, and the lists count on that.
+const SONGS = ['https://audio-fa.scdn.co/audio/abc?1=2', 'https://audio-fa-tls13.spotifycdn.com/audio/abc?1=2', 'https://audio-ak-spotify-com.akamaized.net/audio/abc']
 const START = '^[a-z]+://([^/?#]*\\.)?'
 const SEPARATOR = '[^a-zA-Z0-9_.%-]'
 const escape = s => s.replace(/[.+?${}()|[\]\\*^]/g, '\\$&')
@@ -67,6 +69,11 @@ for (const list of LISTS) {
         else if (f.startsWith('^')) { skip(`host and start${allow ? ' (exception!)' : ''}`); continue }
         else for (const d of c.requestDomains) filters.push(`${START}${escape(d)}[/:].*${f}`)
       }
+      if (!allow && String(trigger['resource-type']) === 'media') {
+        const only = filters.filter(f => !SONGS.some(url => new RegExp(f, 'i').test(url)))
+        if (only.length < filters.length) skip('audio ads from where songs come from')
+        filters.splice(0, filters.length, ...only)
+      }
       const silence = action.redirect?.extensionPath.split('/').pop()
       if (from && types?.includes('media') && /^noop-.*\.(mp4|mp3)$/.test(silence)) audio.set(silence, [...(audio.get(silence) || []), ...filters])
       for (const f of filters) if (/^[\x20-\x7e]+$/.test(f)) rules.push({ priority, allow, rule: { trigger: { 'url-filter': f, ...trigger }, action: { type: allow ? 'ignore-previous-rules' : 'block' } } })
@@ -79,6 +86,14 @@ const seen = new Set()
 const out = rules.map(r => JSON.stringify(r.rule)).filter(r => !seen.has(r) && seen.add(r))
 // Whole pages always open: logging in goes through other sites
 out.push(JSON.stringify({ trigger: { 'url-filter': '.*', 'resource-type': ['document'], 'load-context': ['top-frame'] }, action: { type: 'ignore-previous-rules' } }))
+// Whatever Spotify needs has to get through. The last rule that fits decides.
+const { through } = require('./test-blocker')
+const party = url => (/(^|\.)spotify\.com$/.test(new URL(url).hostname) ? 'first-party' : 'third-party')
+const fits = ({ trigger: t }, type, url) => (!t['resource-type'] || t['resource-type'].includes(type)) && (!t['load-type'] || t['load-type'].includes(party(url))) &&
+  new RegExp(t['url-filter'], t['url-filter-is-case-sensitive'] ? '' : 'i').test(url)
+const needed = [...through.map(([type, url]) => [TYPES[type], url]), ...SONGS.map(url => ['media', url])].filter(([type]) => type)
+const lost = needed.filter(([type, url]) => rules.findLast(r => fits(r.rule, type, url))?.allow === false)
+if (lost.length) throw new Error(`Blocked, but Spotify needs it: ${lost.map(l => l.join(' ')).join(', ')}`)
 if (out.length > MAX) throw new Error(`${out.length} rules, and WebKit takes ${MAX}`)
 if (audio.size !== 1) throw new Error(`One file of silence expected for audio ads: ${[...audio.keys()]}`)
 const [[silence, ads]] = audio

@@ -65,7 +65,7 @@
   few rules instead of going through all of them (10 ms to load and 0.02 ms per request; it was 64-173 ms and 0.3 ms). Compared with the plain way on 77,000 requests: same answers.
 - Only one `onBeforeRequest` listener can exist per session. Anything else that needs it has to go through `blocker.js`.
 - Left out: rules that change headers or remove tracking parameters, and hiding elements.
-- Audio ads load as `media` and songs through `fetch`, and the lists rely on that difference. If Spotify ever plays songs as plain `media`, they turn into
+- Audio ads load as `media` and songs through `fetch`, and the lists rely on that difference. If Spotify ever plays songs as plain `media` (on macOS it does, see below), they turn into
   a second of silence: switch the blocker off to check. `npm run test-blocker` has the addresses that must get through; add new ones there.
 - `redirectURL` can't be a `data:` address; a custom scheme works, with `bypassCSP` because of Spotify's own policy.
 - Not tested: a real ad on a Spotify Free account.
@@ -81,6 +81,9 @@
 - macOS: `scripts/webkit-rules.js` turns the lists into rules for WebKit's own filtering (`WKContentRuleList`). About 114,000; the limit is 150,000.
   Reading them in takes a few seconds, once per version. WebKit can block but not replace, so the page puts the silence in place of audio ads
   (`audioAds` in `tauri/src/page/spotify.js`). Checked with WebKitGTK, which has the same engine: `scripts/test-blocker.js`'s addresses all come out right.
+- macOS: Spotify plays songs as plain `media` there, from addresses that audio ads also come from (`/audio/` on scdn.co, spotifycdn.com and akamaized.net).
+  The lists' rules for those stopped every song in 0.0.5, which was taken back within minutes. `webkit-rules.js` leaves them out, so those ads play, and it
+  refuses to make rules that block something Spotify needs. `smoke-rust.js` checks the same in the app.
 - macOS: the security policy can't be switched off.
 - macOS: the page's view also lies under the title bar, and macOS moves its content down. Tauri's `set_bounds` doesn't know that, so `webkit::place`
   places the store. Look at the screenshot in the Actions log too: a check that measures from the same wrong spot agrees with it.

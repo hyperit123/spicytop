@@ -122,6 +122,13 @@ async function smoke() {
     const ad = `new Promise(r => { const a = new Audio(); a.onloadedmetadata = () => r('silence of ' + a.duration.toFixed(1) + ' s'); a.onerror = () => r('error'); a.src = 'https://adstudio-assets.scdn.co/smoke.mp3' })`
     const got = await main(ad)
     check('silence in place of an audio ad', /^silence of 1\.\d s$/.test(got), got)
+    // Songs come as `media` here, from addresses that the lists take for ads. There's nothing at this one, but it has to be asked for.
+    for (const host of ['audio-fa.scdn.co', 'audio-fa-tls13.spotifycdn.com', 'audio-ak-spotify-com.akamaized.net']) {
+      const song = await main(`new Promise(r => { const a = new Audio(), url = 'https://${host}/audio/smoke' + Date.now()
+        const done = what => setTimeout(() => r(what + (performance.getEntriesByName(url).length ? ', asked for' : ', never asked for')), 300)
+        a.onloadedmetadata = () => done('silence'); a.onerror = () => done('error'); a.src = url })`)
+      check(`songs from ${host} aren't stopped`, song === 'error, asked for', song)
+    }
   }
 
   // the store

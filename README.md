@@ -81,6 +81,7 @@ On Linux, playback uses Widevine through [castlabs Electron](https://github.com/
 - Logged out, spicytop opens on Spotify's login page instead of the web player's preview. Themes and extensions stay off that page.
 - Spotify's "Install App", "Download" and "Open in Desktop app" buttons are gone, and the top bar has back and forward buttons.
 - **Ads and trackers** are blocked with [uBlock Origin Lite](https://github.com/uBlockOrigin/uBOL-home)'s filter lists, on Spotify Free and Premium. Audio ads become a second of silence.
+  On macOS, some of them still play: they come from the same addresses as songs.
   Spotify can change how it serves ads at any time, so some may get through. The switch is at the bottom of the store: turn it off if something stops loading or playing.
   Blocking ads is against Spotify's terms, and Spotify can act against accounts that do it.
 - **Privacy:** spicytop collects nothing itself. Pages don't get the camera, microphone, location or notifications, and links to other sites open in your normal browser.
