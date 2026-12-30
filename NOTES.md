@@ -123,6 +123,22 @@
 - No other engine for Linux: the CEF builds have no AAC, and WebKitGTK has no Widevine.
 - The store's page goes away a minute after it's closed (`store-view.js`), unless there's unsaved CSS in it.
 
+## Memory while someone uses it (2026-12-30, GitHub's machines, `THEME=hazy USE=4 node scripts/measure.js`, web player without an account)
+Goal: at most 500 MB with a theme on, and steady. 4 minutes of opening playlists, albums and artists:
+| | most | moves by |
+|---|---|---|
+| Linux before | 626-656 MB | 198-215 MB |
+| Linux with `memory.js` | 474-490 MB | 56-75 MB |
+| Windows | 378-421 MB | 124-185 MB, mostly down: Windows takes back what isn't used |
+| macOS | 520-600 MB | 180-236 MB |
+
+- Themes aren't what costs memory: without one it's the same, give or take 20 MB. It's Spotify's page growing: images and compiled code of pages that were left.
+- Linux: `memory.js` clears that as soon as the page has grown. It takes both `webFrame.clearCache()` and the debugger's memory pressure; either one alone still ends at 508-608 MB.
+  Buffered audio stays (tried with MediaSource, not with a real song). Theme CSS also went into the page twice; now only `@import` and `@font-face` do.
+- Tried on Linux: `--enable-low-end-device-mode` (515 MB), a smaller GPU limit, smaller young heap, no back/forward cache (619-632 MB).
+- macOS: clearing WebKit's memory cache or collecting garbage gives back 1 MB. Its low-memory test signal (`notifyutil -p org.WebKit.lowMemory`) gives back 110-130 MB, but goes to
+  every app with web pages in it. One for our own pages only (`_sendMemoryPressureEventToWebProcessesForTesting:`) is in WebKit's source, not in macOS 26 yet. Suspending the page stops media from loading.
+
 ## Open bugs
 
 ### Audio cuts out / songs skip: CAUSE FOUND (2026-12-23, macOS)

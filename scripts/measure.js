@@ -104,7 +104,7 @@ async function open(data, extra) {
   const app = spawn(use, args, { env: { ...process.env, ...env, SPICYTOP_DATA: data }, stdio: ['pipe', 'pipe', 'ignore'] })
   let id = 0, rest = ''
   const waiting = new Map()
-  app.stdout.on('data', d => { if (!rust) return; const l = (rest + d).split('\n'); rest = l.pop(); for (const x of l) if (x.startsWith('[memory]')) console.log(x); else try { const { id, result } = JSON.parse(x); waiting.get(id)?.(JSON.parse(result)) } catch {} })
+  app.stdout.on('data', d => { if (!rust) return; const l = (rest + d).split('\n'); rest = l.pop(); for (const x of l) try { const { id, result } = JSON.parse(x); waiting.get(id)?.(JSON.parse(result)) } catch {} })
   const ask = js => rust
     ? Promise.race([new Promise(y => { waiting.set(++id, y); app.stdin.write(JSON.stringify({ id, view: 'main', js }) + '\n') }), sleep(3000)])
     : (async () => {
@@ -121,9 +121,9 @@ async function open(data, extra) {
   const ready = `(() => { const m = document.querySelector('main'); if (location.host !== 'open.spotify.com' || !m) return 0; window.__seen ||= Date.now(); return JSON.stringify([Math.round(performance.timeOrigin), window.__seen]) })()`
   let shown
   while (!shown && Date.now() - t0 < 60000) { try { shown = JSON.parse(await ask(ready)) || null } catch {} if (!shown) await sleep(50) }
-  return { app, ask, command: view => app.stdin.write(JSON.stringify({ id: ++id, view }) + '\n'), port: rust ? 9333 : port, page: shown ? shown[0] - t0 : NaN, shown: shown ? shown[1] - t0 : NaN }
+  return { app, ask, port: rust ? 9333 : port, page: shown ? shown[0] - t0 : NaN, shown: shown ? shown[1] - t0 : NaN }
 }
-// PROBE=1: what is it that grew, and what gives it back? Asks Chromium through its debugging port.
+// PROBE=1: what is it that grew, and what gives it back? Asks Chromium through its debugging port, and WebKit with its own test signal.
 async function probe(run, total) {
   if (isMac) {
     const state = what => {
@@ -132,9 +132,6 @@ async function probe(run, total) {
       for (const p of page) console.log(`probe   ${p.type}: ` + sh('sudo', ['footprint', String(p.pid)]).split('\n').map(l => /^\s*([\d.]+ [KMG]B)\s+.*?\s{2,}\d+\s+(.+?)\s*$/.exec(l)).filter(m => m && /MB|GB/.test(m[1])).map(m => `${m[2]} ${m[1]}`).join(', '))
     }
     state('before')
-    run.command('clear')
-    await sleep(6000)
-    state('page asked')
     sh('notifyutil', ['-p', 'org.WebKit.lowMemory'])
     await sleep(6000)
     state('told that memory is low')

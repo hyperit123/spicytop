@@ -82,21 +82,3 @@ unsafe fn forget_others(store: &Retained<WKContentRuleListStore>, keep: &NSStrin
         }
     })));
 }
-
-/// (temporary: which of these does this macOS have?)
-pub fn clear_memory(view: &Webview) {
-    use objc2::{msg_send, runtime::{AnyObject, Bool}, sel};
-    let _ = view.with_webview(|w| unsafe {
-        let page = &*(w.inner() as *const AnyObject);
-        let config: Retained<AnyObject> = msg_send![page, configuration];
-        let pool: Retained<AnyObject> = msg_send![&config, processPool];
-        let own: Bool = msg_send![&pool, respondsToSelector: sel!(_sendMemoryPressureEventToWebProcessesForTesting:)];
-        let collect: Bool = msg_send![&pool, respondsToSelector: sel!(_garbageCollectJavaScriptObjectsForTesting)];
-        println!("[memory] pressure {} collect {}", own.as_bool(), collect.as_bool());
-        if own.as_bool() {
-            let _: () = msg_send![&pool, _sendMemoryPressureEventToWebProcessesForTesting: Bool::YES];
-        } else if collect.as_bool() {
-            let _: () = msg_send![&pool, _garbageCollectJavaScriptObjectsForTesting];
-        }
-    });
-}

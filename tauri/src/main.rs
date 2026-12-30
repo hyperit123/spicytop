@@ -569,11 +569,6 @@ fn listen_for_tests(app: AppHandle) {
                 webkit::placed(&store, move |r| println!("{}", json!({ "id": id, "result": json!(r).to_string() })));
                 continue;
             }
-            #[cfg(target_os = "macos")]
-            if let (Some("clear"), Some(page)) = (q["view"].as_str(), main_view(&app)) {
-                webkit::clear_memory(&page);
-                continue;
-            }
             match app.get_webview(q["view"].as_str().unwrap_or("main")) {
                 Some(v) => drop(v.eval_with_callback(q["js"].as_str().unwrap_or(""), move |r| println!("{}", json!({ "id": id, "result": r })))),
                 None => println!("{}", json!({ "id": id, "result": "null" })),
